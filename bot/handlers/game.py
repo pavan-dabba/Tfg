@@ -1234,26 +1234,26 @@ if batter_number == bowler_number:
 
         inn["hat_trick_streak"] = 0
 
-else:
-    runs = batter_number
+    else:
+        runs = batter_number
 
-    bat["runs"] += runs
+        bat["runs"] += runs
 
-    if not is_no_ball:
-        bat["balls"] += 1
+        if not is_no_ball:
+            bat["balls"] += 1
 
-    if runs == 4:
-        bat["fours"] += 1
+        if runs == 4:
+            bat["fours"] += 1
 
-    if runs == 6:
-        bat["sixes"] += 1
+        if runs == 6:
+            bat["sixes"] += 1
 
-    inn["runs"] += runs
-    bowl["runs"] += runs
+        inn["runs"] += runs
+        bowl["runs"] += runs
 
-    inn["partnership"] = (
-        inn.get("partnership", 0) + runs
-    )
+        inn["partnership"] = (
+            inn.get("partnership", 0) + runs
+        )
 
         if not is_no_ball:
             inn["partnership_balls"] = (
