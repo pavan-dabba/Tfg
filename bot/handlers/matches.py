@@ -255,12 +255,45 @@ async def choose_overs(callback: CallbackQuery):
 @router.callback_query(F.data.startswith("wickets:"))
 async def choose_wickets(callback: CallbackQuery):
     match = await active_match(callback.message.chat.id)
+
     if not match or not await require_host(callback, match):
-        await callback.answer("Only Host Can Control This Game!", show_alert=True); return
+        await callback.answer(
+            "Only Host Can Control This Game!",
+            show_alert=True
+        )
+        return
+
     raw = callback.data.split(":")[1]
     value = "auto" if raw == "auto" else int(raw)
-    await matches.update_one({"_id": match["_id"]}, {"$set": {"settings.wickets": value, "stage": "no_ball"}})
-    await callback.message.answer("🎯 No-Ball Rule ON or OFF?", reply_markup=yes_no_kb("noball", "✅ No-Ball Rule ON", "🚫 No-Ball Rule OFF"))
+
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {
+            "$set": {
+                "settings.wickets": value,
+                "stage": "no_ball"
+            }
+        }
+    )
+
+    overs = match.get("settings", {}).get("overs", "—")
+    wickets = "Auto (All Out)" if value == "auto" else value
+
+    text = (
+        f"✅ Overs: {overs}\n"
+        f"🎯 Wickets: {wickets}\n\n"
+        "🎯 No-Ball Rule ON or OFF?"
+    )
+
+    await callback.message.answer(
+        text,
+        reply_markup=yes_no_kb(
+            "noball",
+            "✅ No-Ball Rule ON",
+            "🚫 No-Ball Rule OFF"
+        )
+    )
+
     await callback.answer()
 
 @router.callback_query(F.data.startswith("noball:"))
