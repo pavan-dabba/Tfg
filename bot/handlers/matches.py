@@ -443,25 +443,89 @@ async def choose_noball(callback: CallbackQuery):
 
     await callback.answer()
 
+
 @router.callback_query(F.data.startswith("weather:"))
 async def choose_weather(callback: CallbackQuery):
     match = await active_match(callback.message.chat.id)
+
     if not match or not await require_host(callback, match):
-        await callback.answer("Only Host Can Control This Game!", show_alert=True); return
+        await callback.answer(
+            "Only Host Can Control This Game!",
+            show_alert=True
+        )
+        return
+
     weather = callback.data.split(":")[1]
     settings = match.get("settings", {})
-    update = {"settings.weather": weather, "stage": "powerplay"}
+
+    update = {
+        "settings.weather": weather,
+        "stage": "powerplay"
+    }
+
     rain_note = ""
-    # Default editable rain reduction: 20% for matches configured from 10 to 50 overs.
-    if weather == "rainy" and 10 <= int(settings.get("overs", 0)) <= 50:
-        original = int(settings["overs"])
+
+    # Rain rule: Reduce overs by 20% for 10-50 over matches
+    overs = int(settings.get("overs", 0))
+
+    if weather == "rainy" and 10 <= overs <= 50:
+        original = overs
         reduced = max(1, int(original * 0.8))
+
         update["settings.original_overs"] = original
         update["settings.overs"] = reduced
-        rain_note = f"\n🌧️ Rain rule: overs reduced from {original} to {reduced}."
-    await matches.update_one({"_id": match["_id"]}, {"$set": update})
-    await callback.message.answer("🌦️ Weather selected: " + weather.title() + rain_note + "\n\n⚡ Power Play ON or OFF?", reply_markup=yes_no_kb("powerplay", "⚡ Power Play ON", "🚫 Power Play OFF"))
+
+        overs = reduced
+        rain_note = (
+            f"\n🌧️ Rain rule: Overs reduced "
+            f"from {original} to {reduced}."
+        )
+
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {"$set": update}
+    )
+
+    # Get match settings
+    wickets_value = settings.get("wickets", "—")
+    wickets = (
+        "Auto (All Out)"
+        if wickets_value == "auto"
+        else wickets_value
+    )
+
+    no_ball = (
+        "ON"
+        if settings.get("no_ball", False)
+        else "OFF"
+    )
+
+    weather_name = weather.title()
+
+    text = (
+        f"✅ Overs: {overs}\n"
+        f"🎯 Wickets: {wickets}\n"
+        f"🎯 No-Ball Rule: {no_ball}\n"
+        f"🌦️ Weather: {weather_name}"
+        f"{rain_note}\n\n"
+        f"⚡ Power Play ON or OFF?"
+    )
+
+    # Delete old Weather selection message and buttons
+    await callback.message.delete()
+
+    # Show updated settings with Power Play buttons
+    await callback.message.answer(
+        text,
+        reply_markup=yes_no_kb(
+            "powerplay",
+            "⚡ Power Play ON",
+            "🚫 Power Play OFF"
+        )
+    )
+
     await callback.answer()
+
 
 @router.callback_query(F.data.startswith("powerplay:"))
 async def choose_powerplay(callback: CallbackQuery):
