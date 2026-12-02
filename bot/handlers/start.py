@@ -30,7 +30,7 @@ def start_menu_kb():
                 ),
                 InlineKeyboardButton(
                     text="👑 OWNER",
-                    url="https://t.me/your_link",
+                    url="https://t.me/FuckTelegramDa",
                 ),
             ],
             [
@@ -74,16 +74,21 @@ async def start_cmd(
     if message.chat.type != "private":
         return
 
-    await message.answer(
+    PHOTO_URL = "https://graph.org/file/95f62e5a1022db7400623-543a935a26d44e8de3.jpg"
+
+await message.answer_photo(
+    photo=PHOTO_URL,
+    caption=(
         "🏏 <b>WELCOME TO TFG CRICKET RIVALRY!</b>\n\n"
         "🔥 Your Ultimate Telegram Hand Cricket Experience!\n\n"
         "⚔️ Create Teams\n"
         "🏆 Play Matches\n"
         "🎯 Live Score Updates\n"
         "🎥 Cricket Videos & Celebrations\n\n"
-        "⚡ <b>Powered by Telugu</b> ⚡",
-        reply_markup=start_menu_kb(),
-    )
+        "⚡ <b>Powered by Telugu</b> ⚡"
+    ),
+    reply_markup=start_menu_kb(),
+)
 
 
 @router.callback_query(F.data == "start:help")
