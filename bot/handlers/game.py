@@ -505,8 +505,7 @@ async def confirm_pick(callback: CallbackQuery):
 
     # Announce replacement players after normal in-game selections.
     # Do not label the initial opening players as "New".
-    # Announce newly selected players.
-   if not latest.get("opening_selection_pending"):
+    # Announce newly selected players
     # Announce newly selected players
     if not latest.get("opening_selection_pending"):
 
