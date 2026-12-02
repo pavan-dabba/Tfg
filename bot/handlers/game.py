@@ -1256,14 +1256,21 @@ async def batter_number_group(message: Message):
                 current["striker_id"]
             )
 
-    await send_event_media(message, result_key)
-
-    await message.answer(
+    caption = (
         text
         + f"\n\n📊 Score: {inn['runs']}/{inn['wickets']} "
         f"({inn['legal_balls'] // 6}."
         f"{inn['legal_balls'] % 6} ov)"
     )
+
+    sent = await send_event_media(
+        message,
+        result_key,
+        caption=caption
+    )
+
+    if not sent:
+        await message.answer(caption)
 
     current.pop("pending_bowl", None)
     current.pop("bowler_deadline", None)
@@ -1866,14 +1873,21 @@ async def batter_number_group(message: Message):
                 current["striker_id"]
             )
 
-    await send_event_media(message, result_key)
-
-    await message.answer(
+    caption = (
         text
         + f"\n\n📊 Score: {inn['runs']}/{inn['wickets']} "
         f"({inn['legal_balls'] // 6}."
         f"{inn['legal_balls'] % 6} ov)"
     )
+
+    sent = await send_event_media(
+        message,
+        result_key,
+        caption=caption
+    )
+
+    if not sent:
+        await message.answer(caption)
 
     current.pop("pending_bowl", None)
     current.pop("bowler_deadline", None)
@@ -2475,14 +2489,21 @@ async def batter_number_group(message: Message):
                 current["striker_id"]
             )
 
-    await send_event_media(message, result_key)
-
-    await message.answer(
+    caption = (
         text
         + f"\n\n📊 Score: {inn['runs']}/{inn['wickets']} "
         f"({inn['legal_balls'] // 6}."
         f"{inn['legal_balls'] % 6} ov)"
     )
+
+    sent = await send_event_media(
+        message,
+        result_key,
+        caption=caption
+    )
+
+    if not sent:
+        await message.answer(caption)
 
     current.pop("pending_bowl", None)
     current.pop("bowler_deadline", None)
