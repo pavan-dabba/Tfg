@@ -506,7 +506,7 @@ async def confirm_pick(callback: CallbackQuery):
     # Announce replacement players after normal in-game selections.
     # Do not label the initial opening players as "New".
     # Announce newly selected players.
-if not latest.get("opening_selection_pending"):
+   if not latest.get("opening_selection_pending"):
 
     if role == "striker":
         await callback.bot.send_message(
@@ -514,7 +514,8 @@ if not latest.get("opening_selection_pending"):
             text=(
                 "🏏 <b>NEW BATTER!</b>\n"
                 f"👤 {mention(user_id, pending['name'])}"
-            )
+            ),
+            parse_mode="HTML"
         )
 
     elif role == "bowler":
@@ -523,13 +524,9 @@ if not latest.get("opening_selection_pending"):
             text=(
                 "⚾ <b>NEW BOWLER!</b>\n"
                 f"👤 {mention(user_id, pending['name'])}"
-            )
+            ),
+            parse_mode="HTML"
         )
-        elif selected_player and role == "bowler":
-            await callback.message.answer(
-                f"⚾ <b>NEW BOWLER:</b> "
-                f"{mention(selected_player['user_id'], selected_player['name'])}"
-            )
 
     # Opening selection handling continues in Part 2.
 
