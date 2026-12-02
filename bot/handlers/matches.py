@@ -530,17 +530,6 @@ async def choose_weather(callback: CallbackQuery):
 @router.callback_query(F.data.startswith("powerplay:"))
 async def choose_powerplay(callback: CallbackQuery):
     match = await active_match(callback.message.chat.id)
-    if not match or not await require_host(callback, match):
-        await callback.answer("Only Host Can Control This Game!", show_alert=True); return
-    enabled = callback.data.endswith("on")
-    await matches.update_one({"_id": match["_id"]}, {"$set": {"settings.power_play": enabled, "stage": "captains"}})
-    await callback.message.answer("👑 Host can now choose captains with /choose_captain")
-    await callback.answer()
-
-
-@router.callback_query(F.data.startswith("powerplay:"))
-async def choose_powerplay(callback: CallbackQuery):
-    match = await active_match(callback.message.chat.id)
 
     if not match or not await require_host(callback, match):
         await callback.answer(
