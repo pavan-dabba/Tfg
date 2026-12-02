@@ -377,6 +377,10 @@ async def choose_wickets(callback: CallbackQuery):
         "🎯 No-Ball Rule ON or OFF?"
     )
 
+    # Delete wickets selection message and buttons
+    await callback.message.delete()
+
+    # Show next setup step
     await callback.message.answer(
         text,
         reply_markup=yes_no_kb(
