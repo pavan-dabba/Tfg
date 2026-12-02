@@ -312,11 +312,36 @@ async def startmatch(message: Message):
 @router.callback_query(F.data.startswith("overs:"))
 async def choose_overs(callback: CallbackQuery):
     match = await active_match(callback.message.chat.id)
+
     if not match or not await require_host(callback, match):
-        await callback.answer("Only Host Can Control This Game!", show_alert=True); return
+        await callback.answer(
+            "Only Host Can Control This Game!",
+            show_alert=True
+        )
+        return
+
     value = int(callback.data.split(":")[1])
-    await matches.update_one({"_id": match["_id"]}, {"$set": {"settings.overs": value, "stage": "wickets"}})
-    await callback.message.answer(f"✅ Overs: {value}\n🎯 Choose wickets per innings:", reply_markup=wickets_kb())
+
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {
+            "$set": {
+                "settings.overs": value,
+                "stage": "wickets"
+            }
+        }
+    )
+
+    # Delete overs selection message and buttons
+    await callback.message.delete()
+
+    # Show wickets selection
+    await callback.message.answer(
+        f"✅ Overs: {value}\n"
+        "🎯 Choose wickets per innings:",
+        reply_markup=wickets_kb()
+    )
+
     await callback.answer()
 
 @router.callback_query(F.data.startswith("wickets:"))
