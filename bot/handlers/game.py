@@ -1212,45 +1212,48 @@ async def batter_number_group(message: Message):
         )
 
         
-if inn["hat_trick_streak"] == 3:
-    hat_trick_caption = (
-        "🎩 <b>HAT-TRICK!</b>\n"
-        f"⚾ {mention(bowler['user_id'], bowler['name'])} "
-        "takes THREE wickets in a row! 🔥"
-    )
+if batter_number == bowler_number:
 
-    sent = await send_event_media(
-        message,
-        "hat_trick",
-        caption=hat_trick_caption
-    )
+    # Existing wicket logic ఇక్కడే ఉండాలి
 
-    if not sent:
-        await message.answer(hat_trick_caption)
-
-    inn["hat_trick_streak"] = 0
-
-
-    else:
-        runs = batter_number
-
-        bat["runs"] += runs
-
-        if not is_no_ball:
-            bat["balls"] += 1
-
-        if runs == 4:
-            bat["fours"] += 1
-
-        if runs == 6:
-            bat["sixes"] += 1
-
-        inn["runs"] += runs
-        bowl["runs"] += runs
-
-        inn["partnership"] = (
-            inn.get("partnership", 0) + runs
+    if inn["hat_trick_streak"] == 3:
+        hat_trick_caption = (
+            "🎩 <b>HAT-TRICK!</b>\n"
+            f"⚾ {mention(bowler['user_id'], bowler['name'])} "
+            "takes THREE wickets in a row! 🔥"
         )
+
+        sent = await send_event_media(
+            message,
+            "hat_trick",
+            caption=hat_trick_caption
+        )
+
+        if not sent:
+            await message.answer(hat_trick_caption)
+
+        inn["hat_trick_streak"] = 0
+
+else:
+    runs = batter_number
+
+    bat["runs"] += runs
+
+    if not is_no_ball:
+        bat["balls"] += 1
+
+    if runs == 4:
+        bat["fours"] += 1
+
+    if runs == 6:
+        bat["sixes"] += 1
+
+    inn["runs"] += runs
+    bowl["runs"] += runs
+
+    inn["partnership"] = (
+        inn.get("partnership", 0) + runs
+    )
 
         if not is_no_ball:
             inn["partnership_balls"] = (
@@ -1855,44 +1858,48 @@ async def batter_number_group(message: Message):
 
         
 if inn["hat_trick_streak"] == 3:
-    hat_trick_caption = (
-        "🎩 <b>HAT-TRICK!</b>\n"
-        f"⚾ {mention(bowler['user_id'], bowler['name'])} "
-        "takes THREE wickets in a row! 🔥"
-    )
+if batter_number == bowler_number:
 
-    sent = await send_event_media(
-        message,
-        "hat_trick",
-        caption=hat_trick_caption
-    )
+    # Existing wicket logic ఇక్కడే ఉండాలి
 
-    if not sent:
-        await message.answer(hat_trick_caption)
-
-    inn["hat_trick_streak"] = 0
-
-
-    else:
-        runs = batter_number
-
-        bat["runs"] += runs
-
-        if not is_no_ball:
-            bat["balls"] += 1
-
-        if runs == 4:
-            bat["fours"] += 1
-
-        if runs == 6:
-            bat["sixes"] += 1
-
-        inn["runs"] += runs
-        bowl["runs"] += runs
-
-        inn["partnership"] = (
-            inn.get("partnership", 0) + runs
+    if inn["hat_trick_streak"] == 3:
+        hat_trick_caption = (
+            "🎩 <b>HAT-TRICK!</b>\n"
+            f"⚾ {mention(bowler['user_id'], bowler['name'])} "
+            "takes THREE wickets in a row! 🔥"
         )
+
+        sent = await send_event_media(
+            message,
+            "hat_trick",
+            caption=hat_trick_caption
+        )
+
+        if not sent:
+            await message.answer(hat_trick_caption)
+
+        inn["hat_trick_streak"] = 0
+
+else:
+    runs = batter_number
+
+    bat["runs"] += runs
+
+    if not is_no_ball:
+        bat["balls"] += 1
+
+    if runs == 4:
+        bat["fours"] += 1
+
+    if runs == 6:
+        bat["sixes"] += 1
+
+    inn["runs"] += runs
+    bowl["runs"] += runs
+
+    inn["partnership"] = (
+        inn.get("partnership", 0) + runs
+    )
 
         if not is_no_ball:
             inn["partnership_balls"] = (
@@ -2495,45 +2502,48 @@ async def batter_number_group(message: Message):
         )
 
         
-if inn["hat_trick_streak"] == 3:
-    hat_trick_caption = (
-        "🎩 <b>HAT-TRICK!</b>\n"
-        f"⚾ {mention(bowler['user_id'], bowler['name'])} "
-        "takes THREE wickets in a row! 🔥"
-    )
+if batter_number == bowler_number:
 
-    sent = await send_event_media(
-        message,
-        "hat_trick",
-        caption=hat_trick_caption
-    )
+    # Existing wicket logic ఇక్కడే ఉండాలి
 
-    if not sent:
-        await message.answer(hat_trick_caption)
-
-    inn["hat_trick_streak"] = 0
-
-
-    else:
-        runs = batter_number
-
-        bat["runs"] += runs
-
-        if not is_no_ball:
-            bat["balls"] += 1
-
-        if runs == 4:
-            bat["fours"] += 1
-
-        if runs == 6:
-            bat["sixes"] += 1
-
-        inn["runs"] += runs
-        bowl["runs"] += runs
-
-        inn["partnership"] = (
-            inn.get("partnership", 0) + runs
+    if inn["hat_trick_streak"] == 3:
+        hat_trick_caption = (
+            "🎩 <b>HAT-TRICK!</b>\n"
+            f"⚾ {mention(bowler['user_id'], bowler['name'])} "
+            "takes THREE wickets in a row! 🔥"
         )
+
+        sent = await send_event_media(
+            message,
+            "hat_trick",
+            caption=hat_trick_caption
+        )
+
+        if not sent:
+            await message.answer(hat_trick_caption)
+
+        inn["hat_trick_streak"] = 0
+
+else:
+    runs = batter_number
+
+    bat["runs"] += runs
+
+    if not is_no_ball:
+        bat["balls"] += 1
+
+    if runs == 4:
+        bat["fours"] += 1
+
+    if runs == 6:
+        bat["sixes"] += 1
+
+    inn["runs"] += runs
+    bowl["runs"] += runs
+
+    inn["partnership"] = (
+        inn.get("partnership", 0) + runs
+    )
 
         if not is_no_ball:
             inn["partnership_balls"] = (
