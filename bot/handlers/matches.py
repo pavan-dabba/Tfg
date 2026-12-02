@@ -676,12 +676,195 @@ async def newhost(callback: CallbackQuery):
 @router.message(Command("endgame"))
 async def endgame(message: Message):
     match = await active_match(message.chat.id)
+
     if not match:
-        await message.reply("No active match."); return
+        await message.reply("❌ No active match.")
+        return
+
+    # Keep existing Host / Group Admin permission.
     if not await require_host_or_admin(message, match):
-        await message.reply("❌ Only Host or Group Admin Can End This Match!"); return
-    await matches.update_one({"_id": match["_id"]}, {"$set": {"status": "ended", "stage": "ended", "ended_at": datetime.now(timezone.utc), "ended_by": message.from_user.id}})
-    await message.answer("🏁 <b>MATCH ENDED BY HOST / ADMIN!</b>\nMatch history and statistics have been preserved.")
+        await message.reply(
+            "❌ Only Host or Group Admin Can End This Match!"
+        )
+        return
+
+    # Generate a random confirmation number.
+    number = random.randint(1000, 9999)
+
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {
+            "$set": {
+                "endgame_confirmation": {
+                    "user_id": message.from_user.id,
+                    "number": number,
+                    "verified": False
+                }
+            }
+        }
+    )
+
+    await message.reply(
+        "⚠️ <b>MATCH END CONFIRMATION</b>\n\n"
+        "To end this match, enter the number below:\n\n"
+        f"🔐 <code>{number}</code>\n\n"
+        "Only the person who requested /endgame can confirm."
+    )
+
+
+@router.message(
+    F.chat.type.in_({"group", "supergroup"}),
+    F.text.regexp(r"^[0-9]{4}$")
+)
+async def endgame_number_check(message: Message):
+    match = await active_match(message.chat.id)
+
+    if not match:
+        return
+
+    pending = match.get("endgame_confirmation")
+
+    if not pending:
+        return
+
+    # Only the person who issued /endgame can enter the number.
+    if message.from_user.id != pending.get("user_id"):
+        return
+
+    entered_number = int(message.text)
+
+    if entered_number != pending.get("number"):
+        await message.reply(
+            "❌ Wrong confirmation number. Try again."
+        )
+        return
+
+    await matches.update_one(
+        {
+            "_id": match["_id"],
+            "endgame_confirmation.user_id": message.from_user.id,
+            "endgame_confirmation.number": entered_number
+        },
+        {
+            "$set": {
+                "endgame_confirmation.verified": True
+            }
+        }
+    )
+
+    keyboard = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="✅ CONFIRM END",
+                    callback_data=f"endgame:confirm:{match['_id']}"
+                ),
+                InlineKeyboardButton(
+                    text="❌ CANCEL",
+                    callback_data=f"endgame:cancel:{match['_id']}"
+                )
+            ]
+        ]
+    )
+
+    await message.reply(
+        "⚠️ <b>ARE YOU SURE YOU WANT TO END THIS MATCH?</b>\n\n"
+        "Confirm — Match will end.\n"
+        "Cancel — Match will continue.",
+        reply_markup=keyboard
+    )
+
+@router.callback_query(F.data.startswith("endgame:"))
+async def endgame_confirmation_callback(callback: CallbackQuery):
+    parts = callback.data.split(":")
+    action = parts[1]
+    match_id = parts[2]
+
+    try:
+        object_id = ObjectId(match_id)
+    except Exception:
+        await callback.answer("Invalid match!", show_alert=True)
+        return
+
+    match = await matches.find_one({
+        "_id": object_id,
+        "status": {"$in": ["setup", "live"]}
+    })
+
+    if not match:
+        await callback.answer("Match is no longer active!", show_alert=True)
+        return
+
+    pending = match.get("endgame_confirmation")
+
+    if not pending or not pending.get("verified"):
+        await callback.answer("Confirmation expired!", show_alert=True)
+        return
+
+    # Only the original /endgame sender can use these buttons.
+    if callback.from_user.id != pending.get("user_id"):
+        await callback.answer(
+            "⛔ Only the person who requested /endgame can use this!",
+            show_alert=True
+        )
+        return
+
+    if action == "cancel":
+        await matches.update_one(
+            {
+                "_id": object_id,
+                "endgame_confirmation.user_id": callback.from_user.id
+            },
+            {
+                "$unset": {
+                    "endgame_confirmation": ""
+                }
+            }
+        )
+
+        await callback.message.edit_text(
+            "❌ <b>ENDGAME CANCELLED!</b>\n\n"
+            "🏏 Match will continue."
+        )
+
+        await callback.answer("Match ending cancelled!")
+        return
+
+    if action == "confirm":
+        result = await matches.update_one(
+            {
+                "_id": object_id,
+                "status": {"$in": ["setup", "live"]},
+                "endgame_confirmation.user_id": callback.from_user.id,
+                "endgame_confirmation.verified": True
+            },
+            {
+                "$set": {
+                    "status": "ended",
+                    "stage": "ended",
+                    "ended_at": datetime.now(timezone.utc),
+                    "ended_by": callback.from_user.id
+                },
+                "$unset": {
+                    "endgame_confirmation": ""
+                }
+            }
+        )
+
+        if result.modified_count == 0:
+            await callback.answer(
+                "Match already ended or confirmation expired!",
+                show_alert=True
+            )
+            return
+
+        await callback.message.edit_text(
+            "🏁 <b>MATCH ENDED SUCCESSFULLY!</b>\n\n"
+            "✅ Confirmed by the requester.\n"
+            "📊 Match history and statistics preserved."
+        )
+
+        await callback.answer("Match ended!")
 
 # Host-only roster management. /add_a and /add_b are used by replying to a player's message.
 @router.message(Command("add_a", "add_b"))
