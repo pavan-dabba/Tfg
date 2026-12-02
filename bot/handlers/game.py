@@ -1452,16 +1452,10 @@ async def batter_number_group(message: Message):
             for player in match["teams"][side]["members"]
         )
 
-        await message.answer(
-            "📋 <b>Batting Team Player Status</b>\n"
-            + roster,
-            reply_markup=(
-                InlineKeyboardMarkup(
-                    inline_keyboard=rows
-                )
-                if rows else None
-            )
+        wicket_roster_text = (
+            "📋 <b>Batting Team Player Status</b>\n" + roster
         )
+        wicket_roster_rows = rows
 
     # Innings end conditions.
     max_wickets = (
@@ -1598,13 +1592,29 @@ async def batter_number_group(message: Message):
                 }
             )
 
+        # Keep the full batting roster, bring-back buttons and next-batter
+        # choices together in one message instead of sending a second prompt.
+        selection_rows = []
+        for player in members:
+            player_id = int(player["user_id"])
+            if player_id in {int(uid) for uid in exclude if uid is not None} or player.get("is_ai"):
+                continue
+            selection_rows.append([
+                InlineKeyboardButton(
+                    text=f"🏏 {player['name'][:38]}",
+                    callback_data=(
+                        f"pick:striker:{match['_id']}:{player_id}"
+                    )
+                )
+            ])
+
+        combined_rows = wicket_roster_rows + selection_rows
         await message.answer(
-            "🏏 <b>Choose the next batter (NEW STRIKER):</b>",
-            reply_markup=_player_keyboard(
-                "striker",
-                str(match["_id"]),
-                members,
-                exclude
+            wicket_roster_text
+            + "\n\n🏏 <b>Choose NEW STRIKER:</b>",
+            reply_markup=(
+                InlineKeyboardMarkup(inline_keyboard=combined_rows)
+                if combined_rows else None
             )
         )
         return
@@ -2075,16 +2085,10 @@ async def batter_number_group(message: Message):
             for player in match["teams"][side]["members"]
         )
 
-        await message.answer(
-            "📋 <b>Batting Team Player Status</b>\n"
-            + roster,
-            reply_markup=(
-                InlineKeyboardMarkup(
-                    inline_keyboard=rows
-                )
-                if rows else None
-            )
+        wicket_roster_text = (
+            "📋 <b>Batting Team Player Status</b>\n" + roster
         )
+        wicket_roster_rows = rows
 
     # Innings end conditions.
     max_wickets = (
@@ -2221,13 +2225,29 @@ async def batter_number_group(message: Message):
                 }
             )
 
+        # Keep the full batting roster, bring-back buttons and next-batter
+        # choices together in one message instead of sending a second prompt.
+        selection_rows = []
+        for player in members:
+            player_id = int(player["user_id"])
+            if player_id in {int(uid) for uid in exclude if uid is not None} or player.get("is_ai"):
+                continue
+            selection_rows.append([
+                InlineKeyboardButton(
+                    text=f"🏏 {player['name'][:38]}",
+                    callback_data=(
+                        f"pick:striker:{match['_id']}:{player_id}"
+                    )
+                )
+            ])
+
+        combined_rows = wicket_roster_rows + selection_rows
         await message.answer(
-            "🏏 <b>Choose the next batter (NEW STRIKER):</b>",
-            reply_markup=_player_keyboard(
-                "striker",
-                str(match["_id"]),
-                members,
-                exclude
+            wicket_roster_text
+            + "\n\n🏏 <b>Choose NEW STRIKER:</b>",
+            reply_markup=(
+                InlineKeyboardMarkup(inline_keyboard=combined_rows)
+                if combined_rows else None
             )
         )
         return
@@ -2697,16 +2717,10 @@ async def batter_number_group(message: Message):
             for player in match["teams"][side]["members"]
         )
 
-        await message.answer(
-            "📋 <b>Batting Team Player Status</b>\n"
-            + roster,
-            reply_markup=(
-                InlineKeyboardMarkup(
-                    inline_keyboard=rows
-                )
-                if rows else None
-            )
+        wicket_roster_text = (
+            "📋 <b>Batting Team Player Status</b>\n" + roster
         )
+        wicket_roster_rows = rows
 
     # Innings end conditions.
     max_wickets = (
@@ -2843,13 +2857,29 @@ async def batter_number_group(message: Message):
                 }
             )
 
+        # Keep the full batting roster, bring-back buttons and next-batter
+        # choices together in one message instead of sending a second prompt.
+        selection_rows = []
+        for player in members:
+            player_id = int(player["user_id"])
+            if player_id in {int(uid) for uid in exclude if uid is not None} or player.get("is_ai"):
+                continue
+            selection_rows.append([
+                InlineKeyboardButton(
+                    text=f"🏏 {player['name'][:38]}",
+                    callback_data=(
+                        f"pick:striker:{match['_id']}:{player_id}"
+                    )
+                )
+            ])
+
+        combined_rows = wicket_roster_rows + selection_rows
         await message.answer(
-            "🏏 <b>Choose the next batter (NEW STRIKER):</b>",
-            reply_markup=_player_keyboard(
-                "striker",
-                str(match["_id"]),
-                members,
-                exclude
+            wicket_roster_text
+            + "\n\n🏏 <b>Choose NEW STRIKER:</b>",
+            reply_markup=(
+                InlineKeyboardMarkup(inline_keyboard=combined_rows)
+                if combined_rows else None
             )
         )
         return
@@ -3336,22 +3366,55 @@ async def bring_back(callback: CallbackQuery):
         )
         return
 
-    # Restore eligibility for a later batting slot.
+    # Bring the selected player back as the active striker and resume
+    # the next ball automatically (or request a new bowler at over end).
     stats["out"] = False
     stats["brought_back"] = True
+
+    current = match.get("current", {})
+    current["striker_id"] = int(user_id)
 
     await matches.update_one(
         {"_id": match["_id"]},
         {
             "$set": {
-                f"innings.{match['current_innings'] - 1}": inn
+                f"innings.{match['current_innings'] - 1}": inn,
+                "current": current
             }
         }
     )
 
     await callback.message.answer(
-        f"↩️ {stats['name']} has been brought back "
-        "into the batting lineup!"
+        f"↩️ <b>NEW BATTER:</b> "
+        f"{mention(user_id, stats['name'])}",
+        parse_mode="HTML"
     )
-
     await callback.answer("Player brought back")
+
+    latest = await matches.find_one({"_id": match["_id"]})
+    if not latest:
+        return
+
+    if latest.get("needs_new_bowler"):
+        latest_inn = latest["innings"][
+            latest["current_innings"] - 1
+        ]
+        bowling_side = latest_inn["bowling"]
+        bowling_members = latest["teams"][bowling_side]["members"]
+
+        await callback.message.answer(
+            "⚾ Bowling captain: Choose the next over's bowler:",
+            reply_markup=_player_keyboard(
+                "bowler",
+                str(latest["_id"]),
+                bowling_members,
+                [latest.get("current", {}).get("bowler_id")]
+            )
+        )
+        await matches.update_one(
+            {"_id": latest["_id"]},
+            {"$unset": {"needs_new_bowler": ""}}
+        )
+        return
+
+    await _announce_next_ball(callback.message, latest)
