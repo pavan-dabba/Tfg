@@ -503,32 +503,27 @@ async def confirm_pick(callback: CallbackQuery):
     current = latest.get("current", {})
     latest_inn = latest["innings"][latest["current_innings"] - 1]
 
-    # Announce replacement players after normal in-game selections.
-    # Do not label the initial opening players as "New".
-    # Announce newly selected players
-    # Announce newly selected players
-        # Announce newly selected players
-    if not latest.get("opening_selection_pending"):
+    # Announce every confirmed batter/bowler selection, including
+    # the opening selection and every later replacement.
+    if role == "striker":
+        await callback.bot.send_message(
+            chat_id=callback.message.chat.id,
+            text=(
+                "🏏 <b>NEW BATTER:</b> "
+                f"{mention(user_id, pending['name'])}"
+            ),
+            parse_mode="HTML"
+        )
 
-        if role == "striker":
-            await callback.bot.send_message(
-                chat_id=callback.message.chat.id,
-                text=(
-                    "🏏 <b>NEW BATTER!</b>\n"
-                    f"👤 {mention(user_id, pending['name'])}"
-                ),
-                parse_mode="HTML"
-            )
-
-        elif role == "bowler":
-            await callback.bot.send_message(
-                chat_id=callback.message.chat.id,
-                text=(
-                    "⚾ <b>NEW BOWLER!</b>\n"
-                    f"👤 {mention(user_id, pending['name'])}"
-                ),
-                parse_mode="HTML"
-            )
+    elif role == "bowler":
+        await callback.bot.send_message(
+            chat_id=callback.message.chat.id,
+            text=(
+                "⚾ <b>NEW BOWLER:</b> "
+                f"{mention(user_id, pending['name'])}"
+            ),
+            parse_mode="HTML"
+        )
 
     # Opening selection: wait until all three players are selected.
     if latest.get("opening_selection_pending"):
