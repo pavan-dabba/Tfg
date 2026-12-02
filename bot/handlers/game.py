@@ -507,26 +507,28 @@ async def confirm_pick(callback: CallbackQuery):
     # Do not label the initial opening players as "New".
     # Announce newly selected players.
    if not latest.get("opening_selection_pending"):
+    # Announce newly selected players
+    if not latest.get("opening_selection_pending"):
 
-    if role == "striker":
-        await callback.bot.send_message(
-            chat_id=callback.message.chat.id,
-            text=(
-                "🏏 <b>NEW BATTER!</b>\n"
-                f"👤 {mention(user_id, pending['name'])}"
-            ),
-            parse_mode="HTML"
-        )
+        if role == "striker":
+            await callback.bot.send_message(
+                chat_id=callback.message.chat.id,
+                text=(
+                    "🏏 <b>NEW BATTER!</b>\n"
+                    f"👤 {mention(user_id, pending['name'])}"
+                ),
+                parse_mode="HTML"
+            )
 
-    elif role == "bowler":
-        await callback.bot.send_message(
-            chat_id=callback.message.chat.id,
-            text=(
-                "⚾ <b>NEW BOWLER!</b>\n"
-                f"👤 {mention(user_id, pending['name'])}"
-            ),
-            parse_mode="HTML"
-        )
+        elif role == "bowler":
+            await callback.bot.send_message(
+                chat_id=callback.message.chat.id,
+                text=(
+                    "⚾ <b>NEW BOWLER!</b>\n"
+                    f"👤 {mention(user_id, pending['name'])}"
+                ),
+                parse_mode="HTML"
+            )
 
     # Opening selection handling continues in Part 2.
 
