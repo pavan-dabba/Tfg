@@ -233,7 +233,7 @@ async def pick_player(callback: CallbackQuery):
         }
     )
 
-    await callback.message.answer(
+    await callback.message.edit_text(
         f"Confirm {role.replace('_', ' ')}: "
         f"{mention(user_id, player['name'])}?",
         reply_markup=_confirm_keyboard(
@@ -307,7 +307,7 @@ async def cancel_pick(callback: CallbackQuery):
         if striker_id is not None and len(eligible) > 1:
             exclude = [int(striker_id)]
 
-    await callback.message.answer(
+    await callback.message.edit_text(
         f"Choose {role.replace('_', ' ')} again:",
         reply_markup=_player_keyboard(
             role,
@@ -487,10 +487,11 @@ async def confirm_pick(callback: CallbackQuery):
             }
         )
 
-    await callback.message.answer(
-        f"✅ New {'bowler' if role == 'bowler' else 'batter'}: "
-        f"{mention(user_id, pending['name'])}"
-    )
+    # Remove the player-confirmation message after a successful selection.
+    try:
+        await callback.message.delete()
+    except Exception:
+        pass
 
     await callback.answer("Selection confirmed")
 
@@ -1245,7 +1246,13 @@ async def batter_number_group(message: Message):
             text += "\n🚀 SIX!"
 
         if is_no_ball:
-            text += "\n🚫 NO-BALL!"
+            selected_wickets = match["settings"].get("wickets", 10)
+            wickets_label = (
+                "Auto (All Out)"
+                if selected_wickets == "auto"
+                else str(selected_wickets)
+            )
+            text += f"\n🚫 NO-BALL!\n🎯 Wickets per innings: {wickets_label}"
 
         if runs % 2 == 1:
             (
@@ -1862,7 +1869,13 @@ async def batter_number_group(message: Message):
             text += "\n🚀 SIX!"
 
         if is_no_ball:
-            text += "\n🚫 NO-BALL!"
+            selected_wickets = match["settings"].get("wickets", 10)
+            wickets_label = (
+                "Auto (All Out)"
+                if selected_wickets == "auto"
+                else str(selected_wickets)
+            )
+            text += f"\n🚫 NO-BALL!\n🎯 Wickets per innings: {wickets_label}"
 
         if runs % 2 == 1:
             (
@@ -2478,7 +2491,13 @@ async def batter_number_group(message: Message):
             text += "\n🚀 SIX!"
 
         if is_no_ball:
-            text += "\n🚫 NO-BALL!"
+            selected_wickets = match["settings"].get("wickets", 10)
+            wickets_label = (
+                "Auto (All Out)"
+                if selected_wickets == "auto"
+                else str(selected_wickets)
+            )
+            text += f"\n🚫 NO-BALL!\n🎯 Wickets per innings: {wickets_label}"
 
         if runs % 2 == 1:
             (
