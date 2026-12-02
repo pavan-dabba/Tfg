@@ -537,14 +537,46 @@ async def choose_powerplay(callback: CallbackQuery):
     await callback.message.answer("👑 Host can now choose captains with /choose_captain")
     await callback.answer()
 
-@router.message(Command("choose_captain"))
-async def choose_captain(message: Message):
-    match = await active_match(message.chat.id)
-    if not match or not await require_host(message, match):
-        await message.reply("❌ Only Host Can Control This Game!"); return
-    await matches.update_one({"_id": match["_id"]}, {"$set": {"stage": "captains"}})
+
+@router.callback_query(F.data.startswith("powerplay:"))
+async def choose_powerplay(callback: CallbackQuery):
+    match = await active_match(callback.message.chat.id)
+
+    if not match or not await require_host(callback, match):
+        await callback.answer(
+            "Only Host Can Control This Game!",
+            show_alert=True
+        )
+        return
+
+    enabled = callback.data.endswith("on")
+
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {
+            "$set": {
+                "settings.power_play": enabled,
+                "stage": "captains"
+            }
+        }
+    )
+
+    # Delete Power Play selection message and buttons
+    await callback.message.delete()
+
+    # Automatically show Team A and Team B captain selection
     for side in ("A", "B"):
-        await message.answer(f"👑 Choose Team {side} Captain:", reply_markup=player_select_kb(f"captain{side}", str(match["_id"]), match["teams"][side]["members"]))
+        await callback.message.answer(
+            f"👑 Choose Team {side} Captain:",
+            reply_markup=player_select_kb(
+                f"captain{side}",
+                str(match["_id"]),
+                match["teams"][side]["members"]
+            )
+        )
+
+    await callback.answer()
+
 
 @router.callback_query(F.data.startswith("captain"))
 async def captain_selected(callback: CallbackQuery):
