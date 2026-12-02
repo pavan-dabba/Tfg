@@ -1211,16 +1211,25 @@ async def batter_number_group(message: Message):
             "DISMISSED!"
         )
 
-        if inn["hat_trick_streak"] == 3:
-            await send_event_media(message, "hat_trick")
+        
+if inn["hat_trick_streak"] == 3:
+    hat_trick_caption = (
+        "🎩 <b>HAT-TRICK!</b>\n"
+        f"⚾ {mention(bowler['user_id'], bowler['name'])} "
+        "takes THREE wickets in a row! 🔥"
+    )
 
-            await message.answer(
-                "🎩 <b>HAT-TRICK!</b>\n"
-                f"⚾ {mention(bowler['user_id'], bowler['name'])} "
-                "takes THREE wickets in a row! 🔥"
-            )
+    sent = await send_event_media(
+        message,
+        "hat_trick",
+        caption=hat_trick_caption
+    )
 
-            inn["hat_trick_streak"] = 0
+    if not sent:
+        await message.answer(hat_trick_caption)
+
+    inn["hat_trick_streak"] = 0
+
 
     else:
         runs = batter_number
@@ -1844,16 +1853,25 @@ async def batter_number_group(message: Message):
             "DISMISSED!"
         )
 
-        if inn["hat_trick_streak"] == 3:
-            await send_event_media(message, "hat_trick")
+        
+if inn["hat_trick_streak"] == 3:
+    hat_trick_caption = (
+        "🎩 <b>HAT-TRICK!</b>\n"
+        f"⚾ {mention(bowler['user_id'], bowler['name'])} "
+        "takes THREE wickets in a row! 🔥"
+    )
 
-            await message.answer(
-                "🎩 <b>HAT-TRICK!</b>\n"
-                f"⚾ {mention(bowler['user_id'], bowler['name'])} "
-                "takes THREE wickets in a row! 🔥"
-            )
+    sent = await send_event_media(
+        message,
+        "hat_trick",
+        caption=hat_trick_caption
+    )
 
-            inn["hat_trick_streak"] = 0
+    if not sent:
+        await message.answer(hat_trick_caption)
+
+    inn["hat_trick_streak"] = 0
+
 
     else:
         runs = batter_number
@@ -2476,16 +2494,25 @@ async def batter_number_group(message: Message):
             "DISMISSED!"
         )
 
-        if inn["hat_trick_streak"] == 3:
-            await send_event_media(message, "hat_trick")
+        
+if inn["hat_trick_streak"] == 3:
+    hat_trick_caption = (
+        "🎩 <b>HAT-TRICK!</b>\n"
+        f"⚾ {mention(bowler['user_id'], bowler['name'])} "
+        "takes THREE wickets in a row! 🔥"
+    )
 
-            await message.answer(
-                "🎩 <b>HAT-TRICK!</b>\n"
-                f"⚾ {mention(bowler['user_id'], bowler['name'])} "
-                "takes THREE wickets in a row! 🔥"
-            )
+    sent = await send_event_media(
+        message,
+        "hat_trick",
+        caption=hat_trick_caption
+    )
 
-            inn["hat_trick_streak"] = 0
+    if not sent:
+        await message.answer(hat_trick_caption)
+
+    inn["hat_trick_streak"] = 0
+
 
     else:
         runs = batter_number
