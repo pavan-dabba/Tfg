@@ -211,6 +211,68 @@ async def join_button(callback: CallbackQuery):
             reply_markup=join_kb()
         )
 
+@router.message(Command("leave"))
+async def leave_team(message: Message):
+    if message.chat.type not in ("group", "supergroup"):
+        await message.reply("❌ Use /leave in the match group only.")
+        return
+
+    match = await active_match(message.chat.id)
+
+    # Leave is allowed ONLY during team joining lobby.
+    if (
+        not match
+        or match.get("status") != "setup"
+        or match.get("stage") != "lobby"
+    ):
+        await message.reply(
+            "❌ You cannot leave after the match joining stage!"
+        )
+        return
+
+    uid = message.from_user.id
+    removed = False
+
+    for side in ("A", "B"):
+        members = match["teams"][side]["members"]
+
+        before = len(members)
+
+        match["teams"][side]["members"] = [
+            player
+            for player in members
+            if player["user_id"] != uid
+        ]
+
+        if before != len(match["teams"][side]["members"]):
+            removed = True
+
+    if not removed:
+        await message.reply("❌ You haven't joined any team.")
+        return
+
+    await matches.update_one(
+        {
+            "_id": match["_id"],
+            "status": "setup",
+            "stage": "lobby"
+        },
+        {
+            "$set": {
+                "teams": match["teams"]
+            }
+        }
+    )
+
+    updated = await active_match(message.chat.id)
+
+    await message.answer(
+        f"👋 {mention(uid, message.from_user.full_name)} left the team.\n\n"
+        + await roster_text(updated),
+        reply_markup=join_kb()
+    )
+
+
 @router.message(Command("extend"))
 async def extend_join(message: Message):
     match = await active_match(message.chat.id)
