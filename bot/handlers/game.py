@@ -507,6 +507,7 @@ async def confirm_pick(callback: CallbackQuery):
     # Do not label the initial opening players as "New".
     # Announce newly selected players
     # Announce newly selected players
+        # Announce newly selected players
     if not latest.get("opening_selection_pending"):
 
         if role == "striker":
@@ -529,6 +530,14 @@ async def confirm_pick(callback: CallbackQuery):
                 parse_mode="HTML"
             )
 
+    # Opening selection: wait until all three players are selected.
+    if latest.get("opening_selection_pending"):
+        if (
+            role == "striker"
+            and current.get("non_striker_id") is None
+        ):
+            batting_side = latest_inn["batting"]
+            members = latest["teams"][batting_side]["members"]
     # Opening selection handling continues in Part 2.
 
     # Opening selection: wait until all three players are selected.
