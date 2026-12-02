@@ -20,6 +20,7 @@ COMMANDS = [
     ("/swap_innings", "Start second innings", "Host"),
     ("/change_host", "Change match host", "Host / Group Admin"),
     ("/status", "Show live scoreboard", "Everyone"),
+    ("👋 /leave - Leave your joined team (Lobby stage only),
     ("/endgame", "End current match", "Host / Group Admin"),
 ]
 
