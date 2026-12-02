@@ -395,11 +395,52 @@ async def choose_wickets(callback: CallbackQuery):
 @router.callback_query(F.data.startswith("noball:"))
 async def choose_noball(callback: CallbackQuery):
     match = await active_match(callback.message.chat.id)
+
     if not match or not await require_host(callback, match):
-        await callback.answer("Only Host Can Control This Game!", show_alert=True); return
+        await callback.answer(
+            "Only Host Can Control This Game!",
+            show_alert=True
+        )
+        return
+
     enabled = callback.data.endswith("on")
-    await matches.update_one({"_id": match["_id"]}, {"$set": {"settings.no_ball": enabled, "stage": "weather"}})
-    await callback.message.answer("🌦️ Choose match weather:", reply_markup=weather_kb())
+
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {
+            "$set": {
+                "settings.no_ball": enabled,
+                "stage": "weather"
+            }
+        }
+    )
+
+    # Get previous match settings
+    settings = match.get("settings", {})
+
+    overs = settings.get("overs", "—")
+    wickets_value = settings.get("wickets", "—")
+
+    wickets = (
+        "Auto (All Out)"
+        if wickets_value == "auto"
+        else wickets_value
+    )
+
+    no_ball_status = "ON" if enabled else "OFF"
+
+    # Delete old No-Ball selection message
+    await callback.message.delete()
+
+    # Show updated details with Weather selection
+    await callback.message.answer(
+        f"✅ Overs: {overs}\n"
+        f"🎯 Wickets: {wickets}\n"
+        f"🎯 No-Ball Rule: {no_ball_status}\n\n"
+        f"🌦️ Choose match weather:",
+        reply_markup=weather_kb()
+    )
+
     await callback.answer()
 
 @router.callback_query(F.data.startswith("weather:"))
