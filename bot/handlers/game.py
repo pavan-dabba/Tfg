@@ -17,7 +17,7 @@ from bson import ObjectId
 
 from bot.db import matches
 from bot.services.event_media import send_event_media
-from bot.services.formatting import mention
+from bot.services.formattBattinging import mention
 from bot.services.statistics import (
     overs_text,
     strike_rate,
@@ -3416,7 +3416,7 @@ async def bring_back(callback: CallbackQuery):
         match["teams"][batting_side].get("captain_id")
     ):
         await callback.answer(
-            "Only Host or Batting Captain Can Bring Back Players!",
+            "Only Host or  Captain Can Bring Back Players!",
             show_alert=True
         )
         return
