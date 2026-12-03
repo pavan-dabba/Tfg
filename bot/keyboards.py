@@ -82,11 +82,45 @@ def confirm_kb(prefix: str, match_id: str, user_id: int):
     ]])
 
 
+
 def toss_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="🪙 Heads", callback_data="toss:heads"),
-        InlineKeyboardButton(text="🪙 Tails", callback_data="toss:tails"),
-    ], [InlineKeyboardButton(text="🎲 Roll Dice Instead", callback_data="toss:dice")]])
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text="🪙 Heads", callback_data="toss:heads"),
+            InlineKeyboardButton(text="🪙 Tails", callback_data="toss:tails"),
+        ],
+        [
+            InlineKeyboardButton(
+                text="🎲 Roll Dice Instead",
+                callback_data="toss:dice"
+            )
+        ]
+    ])
+
+
+def toss_team_kb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text="🔵 Team A", callback_data="toss_team:A"),
+            InlineKeyboardButton(text="🔴 Team B", callback_data="toss_team:B"),
+        ]
+    ])
+
+
+def odd_even_kb(side):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(
+                text="🔵 ODD CALL",
+                callback_data=f"toss_call:{side}:odd"
+            ),
+            InlineKeyboardButton(
+                text="🔴 EVEN CALL",
+                callback_data=f"toss_call:{side}:even"
+            )
+        ]
+    ])
+
 
 
 def bat_bowl_kb():
