@@ -17,7 +17,7 @@ from bson import ObjectId
 
 from bot.db import matches
 from bot.services.event_media import send_event_media
-from bot.services.formattBattinging import mention
+from bot.services.formatting import mention
 from bot.services.statistics import (
     overs_text,
     strike_rate,
@@ -1586,34 +1586,35 @@ async def batter_number_group(message: Message):
         await message.answer(report)
         return
 
+        if innings_finished:
             target = inn["runs"] + 1
 
-        innings_caption = (
-            "🏁 <b>INNINGS 1 COMPLETED!</b>\n"
-            f"Team {inn['bowling']} need {target} runs to win!\n"
-            "🎮 Host: use /swap_innings to start Innings 2."
-        )
+            innings_caption = (
+                "🏁 <b>INNINGS 1 COMPLETED!</b>\n"
+                f"Team {inn['bowling']} need {target} runs to win!\n"
+                "🎮 Host: use /swap_innings to start Innings 2."
+            )
 
-        sent = await send_event_media(
-            message,
-            "innings_break",
-            caption=innings_caption
-        )
+            sent = await send_event_media(
+                message,
+                "innings_break",
+                caption=innings_caption
+            )
 
-        if not sent:
-            await message.answer(innings_caption)
+            if not sent:
+                await message.answer(innings_caption)
 
-        await matches.update_one(
-            {"_id": match["_id"]},
-            {
-                "$set": {
-                    "stage": "innings_break",
-                    "current": current,
-                    "innings": match["innings"]
+            await matches.update_one(
+                {"_id": match["_id"]},
+                {
+                    "$set": {
+                        "stage": "innings_break",
+                        "current": current,
+                        "innings": match["innings"]
+                    }
                 }
-            }
-        )
-        return
+            )
+            return
 
     # Wicket: select a NEW STRIKER.
     # Existing non-striker stays in the non-striker position.
@@ -2222,34 +2223,35 @@ async def batter_number_group(message: Message):
         await message.answer(report)
         return
 
+        if innings_finished:
             target = inn["runs"] + 1
 
-        innings_caption = (
-            "🏁 <b>INNINGS 1 COMPLETED!</b>\n"
-            f"Team {inn['bowling']} need {target} runs to win!\n"
-            "🎮 Host: use /swap_innings to start Innings 2."
-        )
+            innings_caption = (
+                "🏁 <b>INNINGS 1 COMPLETED!</b>\n"
+                f"Team {inn['bowling']} need {target} runs to win!\n"
+                "🎮 Host: use /swap_innings to start Innings 2."
+            )
 
-        sent = await send_event_media(
-            message,
-            "innings_break",
-            caption=innings_caption
-        )
+            sent = await send_event_media(
+                message,
+                "innings_break",
+                caption=innings_caption
+            )
 
-        if not sent:
-            await message.answer(innings_caption)
+            if not sent:
+                await message.answer(innings_caption)
 
-        await matches.update_one(
-            {"_id": match["_id"]},
-            {
-                "$set": {
-                    "stage": "innings_break",
-                    "current": current,
-                    "innings": match["innings"]
+            await matches.update_one(
+                {"_id": match["_id"]},
+                {
+                    "$set": {
+                        "stage": "innings_break",
+                        "current": current,
+                        "innings": match["innings"]
+                    }
                 }
-            }
-        )
-        return
+            )
+            return
 
     # Wicket: select a NEW STRIKER.
     # Existing non-striker stays in the non-striker position.
@@ -2868,34 +2870,35 @@ async def batter_number_group(message: Message):
         await message.answer(report)
         return
 
+        if innings_finished:
             target = inn["runs"] + 1
 
-        innings_caption = (
-            "🏁 <b>INNINGS 1 COMPLETED!</b>\n"
-            f"Team {inn['bowling']} need {target} runs to win!\n"
-            "🎮 Host: use /swap_innings to start Innings 2."
-        )
+            innings_caption = (
+                "🏁 <b>INNINGS 1 COMPLETED!</b>\n"
+                f"Team {inn['bowling']} need {target} runs to win!\n"
+                "🎮 Host: use /swap_innings to start Innings 2."
+            )
 
-        sent = await send_event_media(
-            message,
-            "innings_break",
-            caption=innings_caption
-        )
+            sent = await send_event_media(
+                message,
+                "innings_break",
+                caption=innings_caption
+            )
 
-        if not sent:
-            await message.answer(innings_caption)
+            if not sent:
+                await message.answer(innings_caption)
 
-        await matches.update_one(
-            {"_id": match["_id"]},
-            {
-                "$set": {
-                    "stage": "innings_break",
-                    "current": current,
-                    "innings": match["innings"]
+            await matches.update_one(
+                {"_id": match["_id"]},
+                {
+                    "$set": {
+                        "stage": "innings_break",
+                        "current": current,
+                        "innings": match["innings"]
+                    }
                 }
-            }
-        )
-        return
+            )
+            return
 
     # Wicket: select a NEW STRIKER.
     # Existing non-striker stays in the non-striker position.
@@ -3416,7 +3419,7 @@ async def bring_back(callback: CallbackQuery):
         match["teams"][batting_side].get("captain_id")
     ):
         await callback.answer(
-            "Only Host or  Captain Can Bring Back Players!",
+            "Only Host or Batting Captain Can Bring Back Players!",
             show_alert=True
         )
         return
