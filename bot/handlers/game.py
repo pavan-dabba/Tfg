@@ -5,7 +5,7 @@ from html import escape
 from datetime import datetime, timezone, timedelta
 
 from aiogram import Router, F
-from aiogram.filters import CommandStart
+from aiogram.filters import Command, CommandStart
 from aiogram.types import (
     Message,
     CallbackQuery,
@@ -71,7 +71,55 @@ async def _can_choose(callback, match, side):
         match.get("host_id"),
         match["teams"][side].get("captain_id")
     )
+    
+@router.message(Command("choose_bowler"))
+async def choose_bowler_command(message: Message):
+    if message.chat.type not in ("group", "supergroup"):
+        await message.answer("❌ Use this command inside the match group.")
+        return
 
+    match = await _active(message.chat.id)
+
+    if not match:
+        await message.answer("❌ No live match found.")
+        return
+
+    inn_index = match["current_innings"] - 1
+
+    if inn_index < 0 or inn_index >= len(match.get("innings", [])):
+        await message.answer("❌ Current innings not found.")
+        return
+
+    inn = match["innings"][inn_index]
+    bowling_side = inn["bowling"]
+
+    if message.from_user.id not in (
+        match.get("host_id"),
+        match["teams"][bowling_side].get("captain_id")
+    ):
+        await message.answer(
+            "❌ Only Host or Bowling Captain can choose the bowler."
+        )
+        return
+
+    members = match["teams"][bowling_side]["members"]
+    current_bowler = match.get("current", {}).get("bowler_id")
+
+    keyboard = _player_keyboard(
+        "bowler",
+        str(match["_id"]),
+        members,
+        [current_bowler]
+    )
+
+    if not keyboard.inline_keyboard:
+        await message.answer("❌ No eligible bowlers available.")
+        return
+
+    await message.answer(
+        f"⚾ <b>TEAM {bowling_side}: CHOOSE YOUR BOWLER</b>",
+        reply_markup=keyboard
+    )
 
 async def begin_opening_selection(message, match, batting, bowling):
     match_id = str(match["_id"])
