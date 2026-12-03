@@ -71,7 +71,8 @@ async def _can_choose(callback, match, side):
         match.get("host_id"),
         match["teams"][side].get("captain_id")
     )
-   def _change_cap_team_keyboard(match_id):
+
+def _change_cap_team_keyboard(match_id):
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
