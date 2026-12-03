@@ -699,6 +699,7 @@ async def _announce_next_ball(message, match):
         print(f"Bowler next-turn DM failed: {exc}")
 
 
+
 @router.message(CommandStart())
 async def bowl_deep_link(
     message: Message,
@@ -720,79 +721,45 @@ async def bowl_deep_link(
         match = None
 
     if not match or message.chat.type != "private":
-        await message.answer(
-            "No active bowling turn found."
-        )
+        await message.answer("No active bowling turn found.")
         return
 
-    if (
-        message.from_user.id
-        != match.get("current", {}).get("bowler_id")
-    ):
-        await message.answer(
-            "❌ It is not your bowling turn."
-        )
-        return
-
-    inn = match["innings"][match["current_innings"] - 1]
     current = match.get("current", {})
 
-    striker = _member_any(
-        match,
-        current.get("striker_id")
-    )[0]
+    if message.from_user.id != current.get("bowler_id"):
+        await message.answer("❌ It is not your bowling turn.")
+        return
 
-    if not striker:
+    deadline = current.get("bowler_deadline")
+
+    if deadline and deadline.tzinfo is None:
+        deadline = deadline.replace(tzinfo=timezone.utc)
+
+    if (
+        current.get("timeout")
+        or not deadline
+        or datetime.now(timezone.utc) > deadline
+    ):
         await message.answer(
-            "Opening batter is not selected yet. "
-            "Ask the Host/Captain to finish player selection."
+            "⏱ Your bowling time expired. "
+            "Ask the Host/Captain to select the next bowler."
         )
         return
 
-    turn_id = (
-        f"{match['_id']}:{inn['number']}:"
-        f"{inn['legal_balls']}:"
-        f"{current.get('bowler_id')}:"
-        f"{uuid.uuid4().hex[:10]}"
-    )
-
-    deadline = (
-        datetime.now(timezone.utc)
-        + timedelta(seconds=60)
-    )
-
-    await matches.update_one(
-        {"_id": match["_id"]},
-        {
-            "$set": {
-                "current.turn_id": turn_id,
-                "current.bowler_deadline": deadline,
-                "current.pending_bowl": None,
-                "current.timeout": False
-            }
-        }
-    )
-
-    await message.answer(
-        "🎯 <b>YOUR TURN TO BOWL!</b>\n"
-        "━━━━━━━━━━━━━━━━\n"
-        f"🏏 Batter: {mention(striker['user_id'], striker['name'])}\n"
-        "🔢 Send 1-6 (NOT 0!)\n"
-        "━━━━━━━━━━━━━━━━\n"
-        f"🎳 {inn['legal_balls'] // 6}."
-        f"{inn['legal_balls'] % 6} "
-        f"of {match['settings'].get('overs', '?')}\n"
-        "⏱ 1 minute!"
-    )
-
-    asyncio.create_task(
-        _bowler_timeout(
-            message.bot,
-            match["_id"],
-            match["chat_id"],
-            turn_id
+    if current.get("pending_bowl") is not None:
+        await message.answer(
+            "✅ Your bowling number is already submitted."
         )
+        return
+
+    # Do not create another turn or another timeout.
+    # The turn is already active from the group announcement.
+    await message.answer(
+        "🎯 <b>Your bowling turn is active!</b>\n"
+        "🔢 Send your number from 1 to 6 here.",
+        parse_mode="HTML"
     )
+
 
 
 async def resume_pending_timeouts(bot):
