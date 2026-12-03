@@ -7,9 +7,9 @@ MEDIA = {
     "welcome_banner": None,
 
     # MATCH VIDEOS
-    "match_start": None,
+    "match_start": "media/match_start.mp4",
     "innings_break": "media/innings_break.mp4",
-    "innings_2": None,
+    "innings_2": "media/innings_2.mp4",
 
     # MP4 EVENT VIDEOS
     "dot": "media/dot.mp4",
