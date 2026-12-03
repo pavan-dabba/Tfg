@@ -2615,6 +2615,17 @@ async def batter_number_group(message: Message):
     if not sent:
         await message.answer(caption)
 
+        # Send the ball result and updated score to the bowler's DM.
+    try:
+        await message.bot.send_message(
+            chat_id=bowler["user_id"],
+            text=caption,
+            parse_mode="HTML"
+        )
+        
+    except Exception as exc:
+        print(f"Bowler DM result notification failed: {exc}")
+
     current.pop("pending_bowl", None)
     current.pop("bowler_deadline", None)
     current.pop("timeout", None)
