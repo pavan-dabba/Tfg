@@ -19,6 +19,8 @@ COMMANDS = [
     ("/toss", "Start toss", "Host"),
     ("/swap_innings", "Start second innings", "Host"),
     ("/change_host", "Change match host", "Host / Group Admin"),
+    ("/choose_bowler", "Manually choose the next bowler", "Host"),
+    ("/change_cap", "Change or transfer team captaincy", "Host / Team Captain"),
     ("/status", "Show live scoreboard", "Everyone"),
     ("/leave", "Leave your joined team (Lobby stage only)", "Everyone"),
     ("/endgame", "End match with number verification", "Host / Group Admin"),
