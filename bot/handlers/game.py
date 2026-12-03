@@ -638,55 +638,35 @@ async def _announce_next_ball(message, match):
     inn = match["innings"][match["current_innings"] - 1]
     current = match.get("current", {})
 
-    striker = _member_any(
-        match,
-        current.get("striker_id")
-    )[0]
-
-    non_striker = _member_any(
-        match,
-        current.get("non_striker_id")
-    )[0]
-
-    bowler = _member_any(
-        match,
-        current.get("bowler_id")
-    )[0]
+    striker = _member_any(match, current.get("striker_id"))[0]
+    non_striker = _member_any(match, current.get("non_striker_id"))[0]
+    bowler = _member_any(match, current.get("bowler_id"))[0]
 
     if not all((striker, non_striker, bowler)):
-        await message.answer(
-            "Player selection is incomplete."
-        )
         return
 
-    balls = inn["legal_balls"]
+    bot_user = await message.bot.get_me()
 
-    batter_stats = inn.get(
-        "batters", {}
-    ).get(
+    deep_link = (
+        f"https://t.me/{bot_user.username}"
+        f"?start=bowl_{match['_id']}"
+    )
+
+    keyboard = InlineKeyboardMarkup(
+        inline_keyboard=[[
+            InlineKeyboardButton(
+                text="🎯 Go to Bowl DM",
+                url=deep_link
+            )
+        ]]
+    )
+
+    balls = inn["legal_balls"]
+    batter_stats = inn.get("batters", {}).get(
         str(striker["user_id"]), {}
     )
 
-    # Start the bowling turn immediately and DM the selected bowler.
-    # The player must have opened the bot once before Telegram allows DMs.
-    turn_id = (
-        f"{match['_id']}:{inn['number']}:"
-        f"{inn['legal_balls']}:"
-        f"{current.get('bowler_id')}:"
-        f"{uuid.uuid4().hex[:10]}"
-    )
-    deadline = datetime.now(timezone.utc) + timedelta(seconds=60)
-    updated = await matches.update_one(
-        {"_id": match["_id"], "status": "live"},
-        {"$set": {
-            "current.turn_id": turn_id,
-            "current.bowler_deadline": deadline,
-            "current.pending_bowl": None,
-            "current.timeout": False
-        }}
-    )
-
-    await message.answer(
+    announcement = (
         f"⚾ {mention(bowler['user_id'], bowler['name'])} bowl now! "
         f"[{balls // 6}.{balls % 6} {inn['wickets']}wkt]\n"
         f"🏏 {mention(striker['user_id'], striker['name'])} get ready! "
@@ -694,6 +674,13 @@ async def _announce_next_ball(message, match):
         f"({batter_stats.get('balls', 0)}b)]"
     )
 
+    # Group announcement with GO TO BOWL DM button.
+    await message.answer(
+        announcement,
+        reply_markup=keyboard
+    )
+
+    # Send next-turn notification to bowler DM.
     try:
         await message.bot.send_message(
             chat_id=bowler["user_id"],
@@ -701,23 +688,15 @@ async def _announce_next_ball(message, match):
                 "🎯 <b>YOUR TURN TO BOWL!</b>\n"
                 "━━━━━━━━━━━━━━━━\n"
                 f"🏏 Batter: {mention(striker['user_id'], striker['name'])}\n"
-                "🔢 Send 1-6 (NOT 0!)\n"
+                "🔢 Open GO TO BOWL DM and send your number (1–6).\n"
                 "━━━━━━━━━━━━━━━━\n"
-                f"🎳 {balls // 6}.{balls % 6} "
-                f"of {match['settings'].get('overs', '?')}\n"
-                "⏱ 1 minute!"
+                f"📊 Score: {inn['runs']}/{inn['wickets']}\n"
+                f"🎳 Over: {balls // 6}.{balls % 6}"
             ),
             parse_mode="HTML"
         )
-        if updated.modified_count == 1:
-            asyncio.create_task(
-                _bowler_timeout(message.bot, match["_id"], match["chat_id"], turn_id)
-            )
     except Exception as exc:
-        await message.answer(
-            "⚠️ Could not DM the selected bowler. Ask them to open the bot and press /start, then select the bowler again."
-        )
-        print(f"Bowler DM failed for {bowler['user_id']}: {exc}")
+        print(f"Bowler next-turn DM failed: {exc}")
 
 
 @router.message(CommandStart())
