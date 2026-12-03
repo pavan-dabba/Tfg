@@ -610,6 +610,8 @@ async def captain_selected(callback: CallbackQuery):
         {"_id": match["_id"]},
         {"$set": {f"teams.{side}.captain_id": uid}}
     )
+    # Remove captain selection buttons
+    await callback.message.edit_reply_markup(reply_markup=None)
 
     match["teams"][side]["captain_id"] = uid
 
