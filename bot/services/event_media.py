@@ -8,7 +8,7 @@ MEDIA = {
 
     # MATCH VIDEOS
     "match_start": None,
-    "innings_break": None,
+    "innings_break": "media/innings_break.mp4",
     "innings_2": None,
 
     # MP4 EVENT VIDEOS
