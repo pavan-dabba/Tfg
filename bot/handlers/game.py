@@ -5,7 +5,7 @@ from html import escape
 from datetime import datetime, timezone, timedelta
 
 from aiogram import Router, F
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import CommandStart
 from aiogram.types import (
     Message,
     CallbackQuery,
@@ -72,251 +72,6 @@ async def _can_choose(callback, match, side):
         match["teams"][side].get("captain_id")
     )
 
-def _change_cap_team_keyboard(match_id):
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="🅰️ TEAM A",
-                    callback_data=f"changecapteam:{match_id}:A"
-                ),
-                InlineKeyboardButton(
-                    text="🅱️ TEAM B",
-                    callback_data=f"changecapteam:{match_id}:B"
-                )
-            ]
-        ]
-    )
-
-
-def _change_cap_players_keyboard(match_id, side, members):
-    rows = []
-
-    for player in members:
-        if player.get("is_ai"):
-            continue
-
-        user_id = int(player["user_id"])
-
-        rows.append([
-            InlineKeyboardButton(
-                text=player["name"][:40],
-                callback_data=(
-                    f"changecapplayer:{match_id}:{side}:{user_id}"
-                )
-            )
-        ])
-
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-@router.message(Command("change_cap"))
-async def change_cap_command(message: Message):
-    if message.chat.type not in ("group", "supergroup"):
-        await message.answer(
-            "❌ Use this command inside the match group."
-        )
-        return
-
-    match = await _active(message.chat.id)
-
-    if not match:
-        await message.answer("❌ No live match found.")
-        return
-
-    user_id = message.from_user.id
-    host_id = match.get("host_id")
-
-    # Host can select either team.
-    if user_id == host_id:
-        await message.answer(
-            "👑 <b>SELECT TEAM TO CHANGE CAPTAIN</b>",
-            reply_markup=_change_cap_team_keyboard(
-                str(match["_id"])
-            )
-        )
-        return
-
-    # A team captain can transfer captaincy within their own team.
-    for side in ("A", "B"):
-        if match["teams"][side].get("captain_id") == user_id:
-            members = match["teams"][side]["members"]
-
-            await message.answer(
-                f"👑 <b>TEAM {side}: SELECT NEW CAPTAIN</b>",
-                reply_markup=_change_cap_players_keyboard(
-                    str(match["_id"]),
-                    side,
-                    members
-                )
-            )
-            return
-
-    await message.answer(
-        "❌ Only Host or Team Captain can use this command."
-    )
-
-@router.callback_query(F.data.startswith("changecapteam:"))
-async def change_cap_select_team(callback: CallbackQuery):
-    _, match_id, side = callback.data.split(":")
-
-    if side not in ("A", "B"):
-        await callback.answer("Invalid team!", show_alert=True)
-        return
-
-    match = await matches.find_one({
-        "_id": ObjectId(match_id),
-        "chat_id": callback.message.chat.id,
-        "status": "live"
-    })
-
-    if not match:
-        await callback.answer("Match not found!", show_alert=True)
-        return
-
-    if callback.from_user.id != match.get("host_id"):
-        await callback.answer(
-            "Only Host can select the team!",
-            show_alert=True
-        )
-        return
-
-    members = match["teams"][side]["members"]
-
-    keyboard = _change_cap_players_keyboard(
-        match_id,
-        side,
-        members
-    )
-
-    if not keyboard.inline_keyboard:
-        await callback.answer(
-            "No eligible players in this team!",
-            show_alert=True
-        )
-        return
-
-    await callback.message.edit_text(
-        f"👑 <b>TEAM {side}: SELECT NEW CAPTAIN</b>",
-        reply_markup=keyboard
-    )
-    await callback.answer()
-
-
-@router.callback_query(F.data.startswith("changecapplayer:"))
-async def change_cap_select_player(callback: CallbackQuery):
-    _, match_id, side, user_id = callback.data.split(":")
-
-    if side not in ("A", "B"):
-        await callback.answer("Invalid team!", show_alert=True)
-        return
-
-    user_id = int(user_id)
-
-    match = await matches.find_one({
-        "_id": ObjectId(match_id),
-        "chat_id": callback.message.chat.id,
-        "status": "live"
-    })
-
-    if not match:
-        await callback.answer("Match not found!", show_alert=True)
-        return
-
-    actor_id = callback.from_user.id
-    host_id = match.get("host_id")
-    current_captain = match["teams"][side].get("captain_id")
-
-    if actor_id != host_id and actor_id != current_captain:
-        await callback.answer(
-            "Only Host or that Team's Captain can change captain!",
-            show_alert=True
-        )
-        return
-
-    player = _member(match, side, user_id)
-
-    if not player or player.get("is_ai"):
-        await callback.answer(
-            "Invalid player selected!",
-            show_alert=True
-        )
-        return
-
-    result = await matches.update_one(
-        {
-            "_id": match["_id"],
-            f"teams.{side}.captain_id": current_captain
-        },
-        {
-            "$set": {
-                f"teams.{side}.captain_id": user_id
-            }
-        }
-    )
-
-    if result.modified_count != 1:
-        await callback.answer(
-            "Captain change failed. Try again!",
-            show_alert=True
-        )
-        return
-
-    await callback.message.edit_text(
-        f"👑 <b>TEAM {side} CAPTAIN CHANGED!</b>\n\n"
-        f"🏏 New Captain: {escape(player['name'])}"
-    )
-
-    await callback.answer("Captain changed successfully!")
-    
-@router.message(Command("choose_bowler"))
-async def choose_bowler_command(message: Message):
-    if message.chat.type not in ("group", "supergroup"):
-        await message.answer("❌ Use this command inside the match group.")
-        return
-
-    match = await _active(message.chat.id)
-
-    if not match:
-        await message.answer("❌ No live match found.")
-        return
-
-    inn_index = match["current_innings"] - 1
-
-    if inn_index < 0 or inn_index >= len(match.get("innings", [])):
-        await message.answer("❌ Current innings not found.")
-        return
-
-    inn = match["innings"][inn_index]
-    bowling_side = inn["bowling"]
-
-    if message.from_user.id not in (
-        match.get("host_id"),
-        match["teams"][bowling_side].get("captain_id")
-    ):
-        await message.answer(
-            "❌ Only Host or Bowling Captain can choose the bowler."
-        )
-        return
-
-    members = match["teams"][bowling_side]["members"]
-    current_bowler = match.get("current", {}).get("bowler_id")
-
-    keyboard = _player_keyboard(
-        "bowler",
-        str(match["_id"]),
-        members,
-        [current_bowler]
-    )
-
-    if not keyboard.inline_keyboard:
-        await message.answer("❌ No eligible bowlers available.")
-        return
-
-    await message.answer(
-        f"⚾ <b>TEAM {bowling_side}: CHOOSE YOUR BOWLER</b>",
-        reply_markup=keyboard
-    )
 
 async def begin_opening_selection(message, match, batting, bowling):
     match_id = str(match["_id"])
@@ -357,26 +112,14 @@ async def begin_opening_selection(message, match, batting, bowling):
 
 
 def _player_keyboard(role, match_id, players, exclude=None):
-    exclude = {int(uid) for uid in (exclude or []) if uid is not None}
-
-    eligible = [
-        player for player in players
-        if not player.get("is_ai")
-    ]
-
-    available = [
-        player for player in eligible
-        if int(player["user_id"]) not in exclude
-    ]
-
-    # If only one eligible bowler exists, allow the same player again.
-    if role == "bowler" and not available and len(eligible) == 1:
-        available = eligible
-
+    exclude = {int(uid) for uid in (exclude or [])}
     rows = []
 
-    for player in available:
+    for player in players:
         user_id = int(player["user_id"])
+
+        if user_id in exclude or player.get("is_ai"):
+            continue
 
         rows.append([
             InlineKeyboardButton(
@@ -916,22 +659,6 @@ async def _announce_next_ball(message, match):
         )
         return
 
-    bot_user = await message.bot.get_me()
-
-    deep_link = (
-        f"https://t.me/{bot_user.username}"
-        f"?start=bowl_{match['_id']}"
-    )
-
-    keyboard = InlineKeyboardMarkup(
-        inline_keyboard=[[
-            InlineKeyboardButton(
-                text="🎯 Go to Bowl DM",
-                url=deep_link
-            )
-        ]]
-    )
-
     balls = inn["legal_balls"]
 
     batter_stats = inn.get(
@@ -940,14 +667,57 @@ async def _announce_next_ball(message, match):
         str(striker["user_id"]), {}
     )
 
+    # Start the bowling turn immediately and DM the selected bowler.
+    # The player must have opened the bot once before Telegram allows DMs.
+    turn_id = (
+        f"{match['_id']}:{inn['number']}:"
+        f"{inn['legal_balls']}:"
+        f"{current.get('bowler_id')}:"
+        f"{uuid.uuid4().hex[:10]}"
+    )
+    deadline = datetime.now(timezone.utc) + timedelta(seconds=60)
+    updated = await matches.update_one(
+        {"_id": match["_id"], "status": "live"},
+        {"$set": {
+            "current.turn_id": turn_id,
+            "current.bowler_deadline": deadline,
+            "current.pending_bowl": None,
+            "current.timeout": False
+        }}
+    )
+
     await message.answer(
         f"⚾ {mention(bowler['user_id'], bowler['name'])} bowl now! "
         f"[{balls // 6}.{balls % 6} {inn['wickets']}wkt]\n"
         f"🏏 {mention(striker['user_id'], striker['name'])} get ready! "
         f"[{batter_stats.get('runs', 0)}"
-        f"({batter_stats.get('balls', 0)}b)]",
-        reply_markup=keyboard
+        f"({batter_stats.get('balls', 0)}b)]"
     )
+
+    try:
+        await message.bot.send_message(
+            chat_id=bowler["user_id"],
+            text=(
+                "🎯 <b>YOUR TURN TO BOWL!</b>\n"
+                "━━━━━━━━━━━━━━━━\n"
+                f"🏏 Batter: {mention(striker['user_id'], striker['name'])}\n"
+                "🔢 Send 1-6 (NOT 0!)\n"
+                "━━━━━━━━━━━━━━━━\n"
+                f"🎳 {balls // 6}.{balls % 6} "
+                f"of {match['settings'].get('overs', '?')}\n"
+                "⏱ 1 minute!"
+            ),
+            parse_mode="HTML"
+        )
+        if updated.modified_count == 1:
+            asyncio.create_task(
+                _bowler_timeout(message.bot, match["_id"], match["chat_id"], turn_id)
+            )
+    except Exception as exc:
+        await message.answer(
+            "⚠️ Could not DM the selected bowler. Ask them to open the bot and press /start, then select the bowler again."
+        )
+        print(f"Bowler DM failed for {bowler['user_id']}: {exc}")
 
 
 @router.message(CommandStart())
@@ -1242,18 +1012,33 @@ async def bowler_number_dm(message: Message):
         )
         return
 
+    # Public groups can be opened by username. For private groups, ask
+    # Telegram for an invite link (the bot must be an administrator).
+    group_url = None
+    try:
+        group = await message.bot.get_chat(match["chat_id"])
+        if getattr(group, "username", None):
+            group_url = f"https://t.me/{group.username}"
+        else:
+            invite = await message.bot.create_chat_invite_link(
+                chat_id=match["chat_id"],
+                creates_join_request=False
+            )
+            group_url = invite.invite_link
+    except Exception as exc:
+        print(f"Could not create group invite link: {exc}")
+        # This internal link works for members who already belong to the group.
+        group_url = (
+            "https://t.me/c/"
+            f"{str(match['chat_id']).replace('-100', '')}"
+        )
+
     await message.answer(
         "✅ BOWLED!\n"
         "Tap GO TO GROUP to return to the match.",
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[[
-                InlineKeyboardButton(
-                    text="GO TO GROUP",
-                    url=(
-                        "https://t.me/c/"
-                        f"{str(match['chat_id']).replace('-100', '')}"
-                    )
-                )
+                InlineKeyboardButton(text="GO TO GROUP", url=group_url)
             ]]
         )
     )
@@ -1469,20 +1254,13 @@ async def batter_number_group(message: Message):
         )
 
         if inn["hat_trick_streak"] == 3:
-            hat_trick_caption = (
-                "🎩 <b>HAT-TRICK!</b>\\n"
+            await send_event_media(message, "hat_trick")
+
+            await message.answer(
+                "🎩 <b>HAT-TRICK!</b>\n"
                 f"⚾ {mention(bowler['user_id'], bowler['name'])} "
                 "takes THREE wickets in a row! 🔥"
             )
-
-            sent = await send_event_media(
-                message,
-                "hat_trick",
-                caption=hat_trick_caption
-            )
-
-            if not sent:
-                await message.answer(hat_trick_caption)
 
             inn["hat_trick_streak"] = 0
 
@@ -1911,11 +1689,1265 @@ async def batter_number_group(message: Message):
     F.chat.type.in_({"group", "supergroup"}),
     F.text.regexp(r"^[1-6]$")
 )
+async def batter_number_group(message: Message):
+    match = await _active(message.chat.id)
+
+    if (
+        not match
+        or not match.get("current", {}).get("pending_bowl")
+    ):
+        return
+
+    inn_index = match["current_innings"] - 1
+    inn = match["innings"][inn_index]
+    current = match.get("current", {})
+
+    if message.from_user.id != current.get("striker_id"):
+        return
+
+    batter_number = int(message.text)
+    submitted_number = batter_number
+    bowler_number = int(current["pending_bowl"])
+
+    batter = _member_any(
+        match,
+        current["striker_id"]
+    )[0]
+
+    bowler = _member_any(
+        match,
+        current["bowler_id"]
+    )[0]
+
+    if not batter or not bowler:
+        await message.answer(
+            "❌ Batter or bowler selection is missing."
+        )
+        return
+
+    batter_key = str(batter["user_id"])
+    bowler_key = str(bowler["user_id"])
+
+    bat = inn.setdefault(
+        "batters", {}
+    ).setdefault(
+        batter_key,
+        {
+            "name": batter["name"],
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "out": False
+        }
+    )
+
+    bowl = inn.setdefault(
+        "bowlers", {}
+    ).setdefault(
+        bowler_key,
+        {
+            "name": bowler["name"],
+            "runs": 0,
+            "wickets": 0,
+            "legal_balls": 0,
+            "maidens": 0
+        }
+    )
+
+    inn.setdefault(
+        "extras",
+        {
+            "wides": 0,
+            "no_balls": 0,
+            "byes": 0,
+            "leg_byes": 0,
+            "penalty": 0
+        }
+    )
+
+    is_wicket = bowler_number == batter_number
+
+    is_no_ball = (
+        bool(match["settings"].get("no_ball"))
+        and not is_wicket
+    )
+
+    legal_ball_counted = False
+
+    # Power Play resolution.
+    if (
+        not is_no_ball
+        and match["settings"].get("power_play")
+    ):
+        completed_overs = inn["legal_balls"] // 6
+        total_overs = int(
+            match["settings"].get("overs", 1)
+        )
+
+        if completed_overs < 2 and batter_number == 6:
+            is_wicket = (
+                random.random()
+                >= POWERPLAY_EARLY_SIX_CHANCE
+            )
+
+        elif (
+            completed_overs >= max(0, total_overs - 2)
+            and batter_number in (4, 6)
+        ):
+            if (
+                random.random()
+                >= POWERPLAY_LATE_BOUNDARY_CHANCE
+            ):
+                batter_number = 1
+
+        is_no_ball = (
+            bool(match["settings"].get("no_ball"))
+            and not is_wicket
+            and bowler_number != submitted_number
+        )
+
+    result_key = (
+        "wicket"
+        if is_wicket
+        else (
+            "no_ball"
+            if is_no_ball
+            else {
+                1: "run_1",
+                2: "run_2",
+                3: "run_3",
+                4: "four",
+                5: "run_5",
+                6: "six"
+            }[batter_number]
+        )
+    )
+
+    text = ""
+
+    if is_wicket:
+        bat["balls"] += 1
+        bat["out"] = True
+
+        inn["wickets"] += 1
+        bowl["wickets"] += 1
+        bowl["legal_balls"] += 1
+        inn["legal_balls"] += 1
+        legal_ball_counted = True
+
+        inn["fall_of_wickets"].append({
+            "score": inn["runs"],
+            "wicket": inn["wickets"],
+            "over": (
+                f"{inn['legal_balls'] // 6}."
+                f"{inn['legal_balls'] % 6}"
+            ),
+            "name": batter["name"]
+        })
+
+        if (
+            inn.get("hat_trick_bowler_id")
+            == bowler["user_id"]
+        ):
+            inn["hat_trick_streak"] = (
+                inn.get("hat_trick_streak", 0) + 1
+            )
+        else:
+            inn["hat_trick_bowler_id"] = bowler["user_id"]
+            inn["hat_trick_streak"] = 1
+
+        inn.setdefault(
+            "partnership_history", []
+        ).append({
+            "runs": inn.get("partnership", 0),
+            "balls": inn.get("partnership_balls", 0),
+            "wicket": inn["wickets"],
+            "batters": [
+                inn.get("batters", {}).get(
+                    str(current.get("striker_id")), {}
+                ).get("name", "Batter"),
+                inn.get("batters", {}).get(
+                    str(current.get("non_striker_id")), {}
+                ).get("name", "Batter")
+            ]
+        })
+
+        inn["partnership"] = 0
+        inn["partnership_balls"] = 0
+        inn["partnership_milestones"] = []
+
+        text = (
+            "💥 <b>WICKET!</b>\n"
+            f"🏏 {mention(batter['user_id'], batter['name'])} "
+            f"played {batter_number}\n"
+            "DISMISSED! Great bowling! 🎯\n"
+            f"{mention(batter['user_id'], batter['name'])} "
+            "DISMISSED!"
+        )
+
+        if inn["hat_trick_streak"] == 3:
+            await send_event_media(message, "hat_trick")
+
+            await message.answer(
+                "🎩 <b>HAT-TRICK!</b>\n"
+                f"⚾ {mention(bowler['user_id'], bowler['name'])} "
+                "takes THREE wickets in a row! 🔥"
+            )
+
+            inn["hat_trick_streak"] = 0
+
+    else:
+        runs = batter_number
+
+        bat["runs"] += runs
+
+        if not is_no_ball:
+            bat["balls"] += 1
+
+        if runs == 4:
+            bat["fours"] += 1
+
+        if runs == 6:
+            bat["sixes"] += 1
+
+        inn["runs"] += runs
+        bowl["runs"] += runs
+
+        inn["partnership"] = (
+            inn.get("partnership", 0) + runs
+        )
+
+        if not is_no_ball:
+            inn["partnership_balls"] = (
+                inn.get("partnership_balls", 0) + 1
+            )
+
+        if is_no_ball:
+            inn["extras"]["no_balls"] += 1
+            inn["runs"] += 1
+            bowl["runs"] += 1
+            inn["partnership"] += 1
+
+        else:
+            inn["legal_balls"] += 1
+            bowl["legal_balls"] += 1
+            legal_ball_counted = True
+
+        if not is_no_ball:
+            inn["hat_trick_streak"] = 0
+            inn["hat_trick_bowler_id"] = None
+
+        text = (
+            f"🏏 {mention(batter['user_id'], batter['name'])} "
+            f"scored {runs} RUNS!"
+        )
+
+        if runs == 4:
+            text += "\n🎯 FOUR!"
+
+        if runs == 6:
+            text += "\n🚀 SIX!"
+
+        if is_no_ball:
+            selected_wickets = match["settings"].get("wickets", 10)
+            wickets_label = (
+                "Auto (All Out)"
+                if selected_wickets == "auto"
+                else str(selected_wickets)
+            )
+            text += f"\n🚫 NO-BALL!\n🎯 Wickets per innings: {wickets_label}"
+
+        if runs % 2 == 1:
+            (
+                current["striker_id"],
+                current["non_striker_id"]
+            ) = (
+                current["non_striker_id"],
+                current["striker_id"]
+            )
+
+    caption = (
+        text
+        + f"\n\n📊 Score: {inn['runs']}/{inn['wickets']} "
+        f"({inn['legal_balls'] // 6}."
+        f"{inn['legal_balls'] % 6} ov)"
+    )
+
+    sent = await send_event_media(
+        message,
+        result_key,
+        caption=caption
+    )
+
+    if not sent:
+        await message.answer(caption)
+
+    current.pop("pending_bowl", None)
+    current.pop("bowler_deadline", None)
+    current.pop("timeout", None)
+
+    # Batter milestones.
+    milestone_map = {
+        50: "fifty",
+        100: "hundred",
+        150: "one_fifty",
+        200: "two_hundred"
+    }
+
+    achieved = inn.setdefault(
+        "player_milestones", {}
+    ).setdefault(
+        batter_key, []
+    )
+
+    for threshold, media_key in milestone_map.items():
+        if (
+            bat["runs"] >= threshold
+            and threshold not in achieved
+        ):
+            achieved.append(threshold)
+
+            await send_event_media(
+                message,
+                media_key
+            )
+
+            label = {
+                50: "HALF CENTURY!",
+                100: "CENTURY!",
+                150: "150 RUNS!",
+                200: "DOUBLE CENTURY!"
+            }[threshold]
+
+            await message.answer(
+                f"🎉 <b>{label}</b>\n"
+                f"🏏 {mention(batter['user_id'], batter['name'])} "
+                f"reaches {threshold} runs! 🔥"
+            )
+
+    # Partnership milestones.
+    pms = inn.setdefault(
+        "partnership_milestones", []
+    )
+
+    for threshold in (50, 100, 150):
+        if (
+            inn.get("partnership", 0) >= threshold
+            and threshold not in pms
+        ):
+            pms.append(threshold)
+
+            await send_event_media(
+                message,
+                f"partnership_{threshold}"
+            )
+
+            non_striker = _member_any(
+                match,
+                current.get("non_striker_id")
+            )[0]
+
+            if non_striker:
+                await message.answer(
+                    f"🤝 <b>{threshold} RUNS PARTNERSHIP!</b>\n"
+                    f"🏏 {mention(batter['user_id'], batter['name'])}\n"
+                    f"🏏 {mention(non_striker['user_id'], non_striker['name'])}\n"
+                    "Brilliant partnership! 🔥"
+                )
+
+    # End of over and strike rotation.
+    over_ended = (
+        legal_ball_counted
+        and inn["legal_balls"] > 0
+        and inn["legal_balls"] % 6 == 0
+    )
+
+    if over_ended:
+        (
+            current["striker_id"],
+            current["non_striker_id"]
+        ) = (
+            current["non_striker_id"],
+            current["striker_id"]
+        )
+
+        await message.answer(
+            _over_summary(inn, match)
+        )
+
+    match["innings"][inn_index] = inn
+
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {
+            "$set": {
+                "innings": match["innings"],
+                "current": current
+            }
+        }
+    )
+
+    # Wicket: show batting roster and bring-back buttons.
+    if is_wicket:
+        side = inn["batting"]
+        rows = []
+
+        for player in match["teams"][side]["members"]:
+            player_stats = inn.get(
+                "batters", {}
+            ).get(
+                str(player["user_id"]), {}
+            )
+
+            if player_stats.get("out"):
+                rows.append([
+                    InlineKeyboardButton(
+                        text=(
+                            f"↩️ Bring Back "
+                            f"{player['name'][:25]}"
+                        ),
+                        callback_data=(
+                            f"bringback:{match['_id']}:"
+                            f"{player['user_id']}"
+                        )
+                    )
+                ])
+
+        roster = "\n".join(
+            (
+                "❌ OUT"
+                if inn.get("batters", {}).get(
+                    str(player["user_id"]), {}
+                ).get("out")
+                else "🟢 IN"
+            )
+            + " — "
+            + player["name"]
+            for player in match["teams"][side]["members"]
+        )
+
+        wicket_roster_text = (
+            "📋 <b>Batting Team Player Status</b>\n" + roster
+        )
+        wicket_roster_rows = rows
+
+    # Innings end conditions.
+    max_wickets = (
+        len(match["teams"][inn["batting"]]["members"]) - 1
+        if match["settings"].get("wickets") == "auto"
+        else int(match["settings"].get("wickets", 10))
+    )
+
+    max_balls = (
+        int(match["settings"].get("overs", 1)) * 6
+    )
+
+    innings_finished = (
+        inn["wickets"] >= max_wickets
+        or inn["legal_balls"] >= max_balls
+    )
+
+    target_reached = (
+        inn.get("target") is not None
+        and inn["runs"] >= inn["target"]
+    )
+
+    if (
+        inn["number"] == 2
+        and (innings_finished or target_reached)
+    ):
+        first_runs = match["innings"][0]["runs"]
+        second_runs = inn["runs"]
+
+        if second_runs == first_runs:
+            winner_side, margin, tied = None, "", True
+
+        elif second_runs > first_runs:
+            remaining = max(
+                0,
+                len(
+                    match["teams"][inn["batting"]]["members"]
+                ) - 1 - inn["wickets"]
+            )
+
+            winner_side = inn["batting"]
+            margin = f"by {remaining} wickets"
+            tied = False
+
+        else:
+            winner_side = match["innings"][0]["batting"]
+            margin = f"by {first_runs - second_runs} runs"
+            tied = False
+
+        match["innings"][inn_index] = inn
+
+        report = _final_report(
+            match,
+            winner_side,
+            margin,
+            tied
+        )
+
+        await matches.update_one(
+            {"_id": match["_id"]},
+            {
+                "$set": {
+                    "status": "ended",
+                    "stage": "ended",
+                    "final_result": {
+                        "winner": winner_side,
+                        "margin": margin,
+                        "tied": tied
+                    },
+                    "ended_at": datetime.now(timezone.utc),
+                    "innings": match["innings"],
+                    "current": current
+                }
+            }
+        )
+
+        await send_event_media(
+            message,
+            "match_result"
+        )
+
+        await message.answer(report)
+        return
+
+    if innings_finished:
+        await send_event_media(
+            message,
+            "innings_break"
+        )
+
+        target = inn["runs"] + 1
+
+        await message.answer(
+            "🏁 <b>INNINGS 1 COMPLETED!</b>\n"
+            f"Team {inn['bowling']} need {target} runs to win!\n"
+            "🎮 Host: use /swap_innings to start Innings 2."
+        )
+
+        await matches.update_one(
+            {"_id": match["_id"]},
+            {
+                "$set": {
+                    "stage": "innings_break",
+                    "current": current,
+                    "innings": match["innings"]
+                }
+            }
+        )
+        return
+
+    # Wicket: select a NEW STRIKER.
+    # Existing non-striker stays in the non-striker position.
+    if is_wicket:
+        members = match["teams"][inn["batting"]]["members"]
+
+        exclude = (
+            [current.get("non_striker_id")]
+            + [
+                int(uid)
+                for uid, stats in inn.get(
+                    "batters", {}
+                ).items()
+                if stats.get("out")
+            ]
+        )
+
+        if over_ended:
+            await matches.update_one(
+                {"_id": match["_id"]},
+                {
+                    "$set": {
+                        "needs_new_bowler": True
+                    }
+                }
+            )
+
+        # Keep the full batting roster, bring-back buttons and next-batter
+        # choices together in one message instead of sending a second prompt.
+        selection_rows = []
+        for player in members:
+            player_id = int(player["user_id"])
+            if player_id in {int(uid) for uid in exclude if uid is not None} or player.get("is_ai"):
+                continue
+            selection_rows.append([
+                InlineKeyboardButton(
+                    text=f"🏏 {player['name'][:38]}",
+                    callback_data=(
+                        f"pick:striker:{match['_id']}:{player_id}"
+                    )
+                )
+            ])
+
+        combined_rows = wicket_roster_rows + selection_rows
+        await message.answer(
+            wicket_roster_text
+            + "\n\n🏏 <b>Choose NEW STRIKER:</b>",
+            reply_markup=(
+                InlineKeyboardMarkup(inline_keyboard=combined_rows)
+                if combined_rows else None
+            )
+        )
+        return
+
+    if over_ended:
+        members = match["teams"][inn["bowling"]]["members"]
+
+        await message.answer(
+            "⚾ Bowling captain: Choose the next over's bowler:",
+            reply_markup=_player_keyboard(
+                "bowler",
+                str(match["_id"]),
+                members,
+                [current.get("bowler_id")]
+            )
+        )
+        return
+
+    await _announce_next_ball(
+        message,
+        {
+            **match,
+            "innings": match["innings"],
+            "current": current
+        }
+    )
 
 @router.message(
     F.chat.type.in_({"group", "supergroup"}),
     F.text.regexp(r"^[1-6]$")
 )
+async def batter_number_group(message: Message):
+    match = await _active(message.chat.id)
+
+    if (
+        not match
+        or not match.get("current", {}).get("pending_bowl")
+    ):
+        return
+
+    inn_index = match["current_innings"] - 1
+    inn = match["innings"][inn_index]
+    current = match.get("current", {})
+
+    if message.from_user.id != current.get("striker_id"):
+        return
+
+    batter_number = int(message.text)
+    submitted_number = batter_number
+    bowler_number = int(current["pending_bowl"])
+
+    batter = _member_any(
+        match,
+        current["striker_id"]
+    )[0]
+
+    bowler = _member_any(
+        match,
+        current["bowler_id"]
+    )[0]
+
+    if not batter or not bowler:
+        await message.answer(
+            "❌ Batter or bowler selection is missing."
+        )
+        return
+
+    batter_key = str(batter["user_id"])
+    bowler_key = str(bowler["user_id"])
+
+    bat = inn.setdefault(
+        "batters", {}
+    ).setdefault(
+        batter_key,
+        {
+            "name": batter["name"],
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "out": False
+        }
+    )
+
+    bowl = inn.setdefault(
+        "bowlers", {}
+    ).setdefault(
+        bowler_key,
+        {
+            "name": bowler["name"],
+            "runs": 0,
+            "wickets": 0,
+            "legal_balls": 0,
+            "maidens": 0
+        }
+    )
+
+    inn.setdefault(
+        "extras",
+        {
+            "wides": 0,
+            "no_balls": 0,
+            "byes": 0,
+            "leg_byes": 0,
+            "penalty": 0
+        }
+    )
+
+    is_wicket = bowler_number == batter_number
+
+    is_no_ball = (
+        bool(match["settings"].get("no_ball"))
+        and not is_wicket
+    )
+
+    legal_ball_counted = False
+
+    # Power Play resolution.
+    if (
+        not is_no_ball
+        and match["settings"].get("power_play")
+    ):
+        completed_overs = inn["legal_balls"] // 6
+        total_overs = int(
+            match["settings"].get("overs", 1)
+        )
+
+        if completed_overs < 2 and batter_number == 6:
+            is_wicket = (
+                random.random()
+                >= POWERPLAY_EARLY_SIX_CHANCE
+            )
+
+        elif (
+            completed_overs >= max(0, total_overs - 2)
+            and batter_number in (4, 6)
+        ):
+            if (
+                random.random()
+                >= POWERPLAY_LATE_BOUNDARY_CHANCE
+            ):
+                batter_number = 1
+
+        is_no_ball = (
+            bool(match["settings"].get("no_ball"))
+            and not is_wicket
+            and bowler_number != submitted_number
+        )
+
+    result_key = (
+        "wicket"
+        if is_wicket
+        else (
+            "no_ball"
+            if is_no_ball
+            else {
+                1: "run_1",
+                2: "run_2",
+                3: "run_3",
+                4: "four",
+                5: "run_5",
+                6: "six"
+            }[batter_number]
+        )
+    )
+
+    text = ""
+
+    if is_wicket:
+        bat["balls"] += 1
+        bat["out"] = True
+
+        inn["wickets"] += 1
+        bowl["wickets"] += 1
+        bowl["legal_balls"] += 1
+        inn["legal_balls"] += 1
+        legal_ball_counted = True
+
+        inn["fall_of_wickets"].append({
+            "score": inn["runs"],
+            "wicket": inn["wickets"],
+            "over": (
+                f"{inn['legal_balls'] // 6}."
+                f"{inn['legal_balls'] % 6}"
+            ),
+            "name": batter["name"]
+        })
+
+        if (
+            inn.get("hat_trick_bowler_id")
+            == bowler["user_id"]
+        ):
+            inn["hat_trick_streak"] = (
+                inn.get("hat_trick_streak", 0) + 1
+            )
+        else:
+            inn["hat_trick_bowler_id"] = bowler["user_id"]
+            inn["hat_trick_streak"] = 1
+
+        inn.setdefault(
+            "partnership_history", []
+        ).append({
+            "runs": inn.get("partnership", 0),
+            "balls": inn.get("partnership_balls", 0),
+            "wicket": inn["wickets"],
+            "batters": [
+                inn.get("batters", {}).get(
+                    str(current.get("striker_id")), {}
+                ).get("name", "Batter"),
+                inn.get("batters", {}).get(
+                    str(current.get("non_striker_id")), {}
+                ).get("name", "Batter")
+            ]
+        })
+
+        inn["partnership"] = 0
+        inn["partnership_balls"] = 0
+        inn["partnership_milestones"] = []
+
+        text = (
+            "💥 <b>WICKET!</b>\n"
+            f"🏏 {mention(batter['user_id'], batter['name'])} "
+            f"played {batter_number}\n"
+            "DISMISSED! Great bowling! 🎯\n"
+            f"{mention(batter['user_id'], batter['name'])} "
+            "DISMISSED!"
+        )
+
+        if inn["hat_trick_streak"] == 3:
+            await send_event_media(message, "hat_trick")
+
+            await message.answer(
+                "🎩 <b>HAT-TRICK!</b>\n"
+                f"⚾ {mention(bowler['user_id'], bowler['name'])} "
+                "takes THREE wickets in a row! 🔥"
+            )
+
+            inn["hat_trick_streak"] = 0
+
+    else:
+        runs = batter_number
+
+        bat["runs"] += runs
+
+        if not is_no_ball:
+            bat["balls"] += 1
+
+        if runs == 4:
+            bat["fours"] += 1
+
+        if runs == 6:
+            bat["sixes"] += 1
+
+        inn["runs"] += runs
+        bowl["runs"] += runs
+
+        inn["partnership"] = (
+            inn.get("partnership", 0) + runs
+        )
+
+        if not is_no_ball:
+            inn["partnership_balls"] = (
+                inn.get("partnership_balls", 0) + 1
+            )
+
+        if is_no_ball:
+            inn["extras"]["no_balls"] += 1
+            inn["runs"] += 1
+            bowl["runs"] += 1
+            inn["partnership"] += 1
+
+        else:
+            inn["legal_balls"] += 1
+            bowl["legal_balls"] += 1
+            legal_ball_counted = True
+
+        if not is_no_ball:
+            inn["hat_trick_streak"] = 0
+            inn["hat_trick_bowler_id"] = None
+
+        text = (
+            f"🏏 {mention(batter['user_id'], batter['name'])} "
+            f"scored {runs} RUNS!"
+        )
+
+        if runs == 4:
+            text += "\n🎯 FOUR!"
+
+        if runs == 6:
+            text += "\n🚀 SIX!"
+
+        if is_no_ball:
+            selected_wickets = match["settings"].get("wickets", 10)
+            wickets_label = (
+                "Auto (All Out)"
+                if selected_wickets == "auto"
+                else str(selected_wickets)
+            )
+            text += f"\n🚫 NO-BALL!\n🎯 Wickets per innings: {wickets_label}"
+
+        if runs % 2 == 1:
+            (
+                current["striker_id"],
+                current["non_striker_id"]
+            ) = (
+                current["non_striker_id"],
+                current["striker_id"]
+            )
+
+    caption = (
+        text
+        + f"\n\n📊 Score: {inn['runs']}/{inn['wickets']} "
+        f"({inn['legal_balls'] // 6}."
+        f"{inn['legal_balls'] % 6} ov)"
+    )
+
+    sent = await send_event_media(
+        message,
+        result_key,
+        caption=caption
+    )
+
+    if not sent:
+        await message.answer(caption)
+
+    current.pop("pending_bowl", None)
+    current.pop("bowler_deadline", None)
+    current.pop("timeout", None)
+
+    # Batter milestones.
+    milestone_map = {
+        50: "fifty",
+        100: "hundred",
+        150: "one_fifty",
+        200: "two_hundred"
+    }
+
+    achieved = inn.setdefault(
+        "player_milestones", {}
+    ).setdefault(
+        batter_key, []
+    )
+
+    for threshold, media_key in milestone_map.items():
+        if (
+            bat["runs"] >= threshold
+            and threshold not in achieved
+        ):
+            achieved.append(threshold)
+
+            await send_event_media(
+                message,
+                media_key
+            )
+
+            label = {
+                50: "HALF CENTURY!",
+                100: "CENTURY!",
+                150: "150 RUNS!",
+                200: "DOUBLE CENTURY!"
+            }[threshold]
+
+            await message.answer(
+                f"🎉 <b>{label}</b>\n"
+                f"🏏 {mention(batter['user_id'], batter['name'])} "
+                f"reaches {threshold} runs! 🔥"
+            )
+
+    # Partnership milestones.
+    pms = inn.setdefault(
+        "partnership_milestones", []
+    )
+
+    for threshold in (50, 100, 150):
+        if (
+            inn.get("partnership", 0) >= threshold
+            and threshold not in pms
+        ):
+            pms.append(threshold)
+
+            await send_event_media(
+                message,
+                f"partnership_{threshold}"
+            )
+
+            non_striker = _member_any(
+                match,
+                current.get("non_striker_id")
+            )[0]
+
+            if non_striker:
+                await message.answer(
+                    f"🤝 <b>{threshold} RUNS PARTNERSHIP!</b>\n"
+                    f"🏏 {mention(batter['user_id'], batter['name'])}\n"
+                    f"🏏 {mention(non_striker['user_id'], non_striker['name'])}\n"
+                    "Brilliant partnership! 🔥"
+                )
+
+    # End of over and strike rotation.
+    over_ended = (
+        legal_ball_counted
+        and inn["legal_balls"] > 0
+        and inn["legal_balls"] % 6 == 0
+    )
+
+    if over_ended:
+        (
+            current["striker_id"],
+            current["non_striker_id"]
+        ) = (
+            current["non_striker_id"],
+            current["striker_id"]
+        )
+
+        await message.answer(
+            _over_summary(inn, match)
+        )
+
+    match["innings"][inn_index] = inn
+
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {
+            "$set": {
+                "innings": match["innings"],
+                "current": current
+            }
+        }
+    )
+
+    # Wicket: show batting roster and bring-back buttons.
+    if is_wicket:
+        side = inn["batting"]
+        rows = []
+
+        for player in match["teams"][side]["members"]:
+            player_stats = inn.get(
+                "batters", {}
+            ).get(
+                str(player["user_id"]), {}
+            )
+
+            if player_stats.get("out"):
+                rows.append([
+                    InlineKeyboardButton(
+                        text=(
+                            f"↩️ Bring Back "
+                            f"{player['name'][:25]}"
+                        ),
+                        callback_data=(
+                            f"bringback:{match['_id']}:"
+                            f"{player['user_id']}"
+                        )
+                    )
+                ])
+
+        roster = "\n".join(
+            (
+                "❌ OUT"
+                if inn.get("batters", {}).get(
+                    str(player["user_id"]), {}
+                ).get("out")
+                else "🟢 IN"
+            )
+            + " — "
+            + player["name"]
+            for player in match["teams"][side]["members"]
+        )
+
+        wicket_roster_text = (
+            "📋 <b>Batting Team Player Status</b>\n" + roster
+        )
+        wicket_roster_rows = rows
+
+    # Innings end conditions.
+    max_wickets = (
+        len(match["teams"][inn["batting"]]["members"]) - 1
+        if match["settings"].get("wickets") == "auto"
+        else int(match["settings"].get("wickets", 10))
+    )
+
+    max_balls = (
+        int(match["settings"].get("overs", 1)) * 6
+    )
+
+    innings_finished = (
+        inn["wickets"] >= max_wickets
+        or inn["legal_balls"] >= max_balls
+    )
+
+    target_reached = (
+        inn.get("target") is not None
+        and inn["runs"] >= inn["target"]
+    )
+
+    if (
+        inn["number"] == 2
+        and (innings_finished or target_reached)
+    ):
+        first_runs = match["innings"][0]["runs"]
+        second_runs = inn["runs"]
+
+        if second_runs == first_runs:
+            winner_side, margin, tied = None, "", True
+
+        elif second_runs > first_runs:
+            remaining = max(
+                0,
+                len(
+                    match["teams"][inn["batting"]]["members"]
+                ) - 1 - inn["wickets"]
+            )
+
+            winner_side = inn["batting"]
+            margin = f"by {remaining} wickets"
+            tied = False
+
+        else:
+            winner_side = match["innings"][0]["batting"]
+            margin = f"by {first_runs - second_runs} runs"
+            tied = False
+
+        match["innings"][inn_index] = inn
+
+        report = _final_report(
+            match,
+            winner_side,
+            margin,
+            tied
+        )
+
+        await matches.update_one(
+            {"_id": match["_id"]},
+            {
+                "$set": {
+                    "status": "ended",
+                    "stage": "ended",
+                    "final_result": {
+                        "winner": winner_side,
+                        "margin": margin,
+                        "tied": tied
+                    },
+                    "ended_at": datetime.now(timezone.utc),
+                    "innings": match["innings"],
+                    "current": current
+                }
+            }
+        )
+
+        await send_event_media(
+            message,
+            "match_result"
+        )
+
+        await message.answer(report)
+        return
+
+    if innings_finished:
+        await send_event_media(
+            message,
+            "innings_break"
+        )
+
+        target = inn["runs"] + 1
+
+        await message.answer(
+            "🏁 <b>INNINGS 1 COMPLETED!</b>\n"
+            f"Team {inn['bowling']} need {target} runs to win!\n"
+            "🎮 Host: use /swap_innings to start Innings 2."
+        )
+
+        await matches.update_one(
+            {"_id": match["_id"]},
+            {
+                "$set": {
+                    "stage": "innings_break",
+                    "current": current,
+                    "innings": match["innings"]
+                }
+            }
+        )
+        return
+
+    # Wicket: select a NEW STRIKER.
+    # Existing non-striker stays in the non-striker position.
+    if is_wicket:
+        members = match["teams"][inn["batting"]]["members"]
+
+        exclude = (
+            [current.get("non_striker_id")]
+            + [
+                int(uid)
+                for uid, stats in inn.get(
+                    "batters", {}
+                ).items()
+                if stats.get("out")
+            ]
+        )
+
+        if over_ended:
+            await matches.update_one(
+                {"_id": match["_id"]},
+                {
+                    "$set": {
+                        "needs_new_bowler": True
+                    }
+                }
+            )
+
+        # Keep the full batting roster, bring-back buttons and next-batter
+        # choices together in one message instead of sending a second prompt.
+        selection_rows = []
+        for player in members:
+            player_id = int(player["user_id"])
+            if player_id in {int(uid) for uid in exclude if uid is not None} or player.get("is_ai"):
+                continue
+            selection_rows.append([
+                InlineKeyboardButton(
+                    text=f"🏏 {player['name'][:38]}",
+                    callback_data=(
+                        f"pick:striker:{match['_id']}:{player_id}"
+                    )
+                )
+            ])
+
+        combined_rows = wicket_roster_rows + selection_rows
+        await message.answer(
+            wicket_roster_text
+            + "\n\n🏏 <b>Choose NEW STRIKER:</b>",
+            reply_markup=(
+                InlineKeyboardMarkup(inline_keyboard=combined_rows)
+                if combined_rows else None
+            )
+        )
+        return
+
+    if over_ended:
+        members = match["teams"][inn["bowling"]]["members"]
+
+        await message.answer(
+            "⚾ Bowling captain: Choose the next over's bowler:",
+            reply_markup=_player_keyboard(
+                "bowler",
+                str(match["_id"]),
+                members,
+                [current.get("bowler_id")]
+            )
+        )
+        return
+
+    await _announce_next_ball(
+        message,
+        {
+            **match,
+            "innings": match["innings"],
+            "current": current
+        }
+    )
 
 
 @router.message(
