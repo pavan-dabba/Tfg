@@ -1,62 +1,224 @@
-# TFG Cricket Rivalry — MongoDB / Railway
 
-Telegram group hand-cricket bot built with Python, Aiogram 3 and MongoDB (PyMongo async client). AI team members can be added to rosters, but AI-controlled batting/bowling is intentionally not included.
+# 🏏 TELUGU CRICKET RIVALRY BOT
 
-## Included workflows
+<p align="center">
+  <img src="https://readme-typing-svg.demolab.com?font=Orbitron&weight=900&size=30&pause=800&color=00E5FF&center=true&vCenter=true&width=650&lines=TELUGU+CRICKET+RIVALRY;THE+ULTIMATE+HAND+CRICKET+BOT;CREATE+YOUR+OWN+CRICKET+BATTLE!" />
+</p>
 
-- `/start`, `/help`, `/newmatch`, Team Match lobby, first-tap host claim, `/join_a`, `/join_b`, and 5-minute join window with `/extend`.
-- Host roster management: `/add_a`, `/add_b`, `/swap`, `/remove_player`, `/add_ai_a`, `/add_ai_b`, `/remove_ai`.
-- Host match setup: 1–50 overs, 1–25 wickets or Auto (All Out), No-Ball ON/OFF, Normal/Rainy weather, Power Play ON/OFF.
-- Captain selection, toss, winning-captain Bat/Bowl decision, opening striker/non-striker/bowler selection with confirmation.
-- Bowler private-DM number submission (1–6), batter group number submission (1–6), 60-second persisted timeout, restart recovery, and timeout bowler replacement prompt.
-- Requested custom No-Ball behavior: when enabled, unequal bowler/batter numbers award the batter's number plus one no-ball extra; equal numbers are a wicket. No-ball deliveries do not consume a legal ball.
-- Power Play defaults: first two overs, a 6 attempt has 30% SIX / 70% OUT; final two overs, a 4/6 attempt has 50% chance to retain the boundary. Constants are editable in `bot/handlers/game.py`.
-- Four/six/run/wicket/no-ball media slots, individual run milestones, partnership milestones, hat-trick tracking, wicket roster, Bring Back controls.
-- Over summaries, `/status`, innings break, host `/swap_innings`, second innings target, final winner/margin and statistical awards.
-- `/change_host`, `/endgame` (Host or Telegram group admin), MongoDB persistence and Railway polling deployment files.
+<p align="center">
+  <b>⚡ CREATE • COMPETE • DOMINATE ⚡</b>
+</p>
 
-## Important rule notes / remaining limitations
+<p align="center">
+  <img src="https://img.shields.io/badge/CRICKET-RIVALRY-00E5FF?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/PYTHON-3.11+-3776AB?style=for-the-badge&logo=python" />
+  <img src="https://img.shields.io/badge/TELEGRAM-BOT-26A5E4?style=for-the-badge&logo=telegram" />
+  <img src="https://img.shields.io/badge/DATABASE-MONGODB-47A248?style=for-the-badge&logo=mongodb" />
+</p>
 
-This is an improved runnable project bundle, but it is **not yet production-certified** and has not been live-tested against your Telegram bot, Telegram group, MongoDB Atlas or Railway deployment.
+---
 
-- Rainy weather currently applies a simple configurable 20% overs reduction for matches set to 10–50 overs. It is **not an official DLS calculation**.
-- The number-input gameplay does not yet provide separate delivery-entry controls for wides, byes, leg-byes or penalty runs. The scorecard has extra categories reserved, but those categories cannot be independently recorded yet.
-- Maiden overs and dot-ball awards are not meaningful/recordable in the current 1–6-only input flow.
-- Power Play probabilities are editable defaults, not calibrated tournament rules.
-- Awards are derived from available batting/bowling totals; Player of the Match is a transparent heuristic, not an official scoring model.
-- Telegram media file IDs and group deep links must be tested with your bot. All media insertion slots are in `bot/services/event_media.py` and currently default to `None`.
-- The `1v1`, `Play vs Assistant`, `Solo`, `Arena`, and Updates menu destinations are not implemented as playable modes. Team Match is the implemented mode.
+## 🌟 ABOUT THE BOT
 
-## Local setup
+**TELUGU CRICKET RIVALRY BOT** is an exciting Telegram Group Hand Cricket Bot designed to bring competitive cricket battles directly into your Telegram groups.
 
-1. Create a Telegram bot with BotFather and copy its token.
-2. Create a MongoDB Atlas cluster/database user. Allow Railway network access.
-3. Copy `.env.example` to `.env` and set `BOT_TOKEN`, `MONGODB_URI`, `MONGODB_DATABASE`.
-4. Install Python 3.11+ and dependencies:
+Create matches, build teams, select captains, win tosses, score boundaries, take wickets and dominate your opponents!
 
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   python -m bot.main
-   ```
+🔥 Every match is a new rivalry.  
+🏆 Every run brings you closer to victory.  
+⚡ Only one team becomes the champion!
 
-## Railway deployment
+---
 
-1. Push the contents of this folder to GitHub.
-2. Create a Railway project from that repository.
-3. Add variables: `BOT_TOKEN`, `MONGODB_URI`, `MONGODB_DATABASE`.
-4. Railway uses `railway.toml` / `Procfile` to run `python -m bot.main`.
-5. Add the bot to a private Telegram test group and allow it to send messages/videos/GIFs.
-6. Disable BotFather privacy mode so the bot can read plain-number messages in the group.
+## ✨ FEATURES
 
-## Add your media
+- 🏏 Team vs Team Cricket Matches
+- 👥 Multiple Players & Team Management
+- 🤖 AI Team Member Addition
+- 👑 Captain Selection
+- 🪙 Toss & Bat/Bowl Decisions
+- 🎯 Number-Based Gameplay
+- ⏱️ Automatic Delivery Timeout
+- 🔥 Four & Six Celebrations
+- 🎬 Animated Cricket Event Media
+- 💥 Hat-Trick Tracking
+- 📊 Live Match Status
+- 🏆 Match Results & Winner Announcements
+- 📈 Player Statistics & Awards
+- 🌧️ Rainy Weather Match Settings
+- ⚡ Power Play System
+- 🔄 MongoDB Match Persistence
+- 🚀 Railway Deployment Support
 
-Edit `bot/services/event_media.py`. Replace `None` with a Telegram `file_id` or a local path under `media/`. Every insertion point has a clear comment: welcome banner, match start, innings break, innings 2, each run, four, six, wicket, no-ball, milestones, partnership, hat-trick and match result.
+---
 
-## Test status
+## 🎮 GAME MODES
 
-- Python bytecode compilation: passed.
-- Included unit tests: 3/3 passed.
-- ZIP integrity: checked after packaging.
-- Full dependency import, MongoDB integration, Telegram callbacks and Railway deployment: not tested in this environment (Aiogram is not installed in the packaging runtime and external credentials are not available).
+| Mode | Status |
+|---|---|
+| Team Match | ✅ Available |
+| 1v1 | 🚧 Coming Soon |
+| Play vs Assistant | 🚧 Coming Soon |
+| Solo | 🚧 Coming Soon |
+| Arena | 🚧 Coming Soon |
+
+---
+
+## 📸 BOT HIGHLIGHTS
+
+- Create your own cricket match.
+- Invite players to join either team.
+- Select captains and conduct the toss.
+- Play exciting batting and bowling rounds.
+- Celebrate boundaries and wickets.
+- Announce the final winner!
+
+---
+
+## 🤖 COMMANDS
+
+| Command | Description |
+|---|---|
+| `/start` | Start the bot |
+| `/help` | Get bot help |
+| `/newmatch` | Create a new match |
+| `/join_a` | Join Team A |
+| `/join_b` | Join Team B |
+| `/extend` | Extend joining time |
+| `/add_a` | Add player to Team A |
+| `/add_b` | Add player to Team B |
+| `/swap` | Swap team members |
+| `/remove_player` | Remove a player |
+| `/add_ai_a` | Add AI member to Team A |
+| `/add_ai_b` | Add AI member to Team B |
+| `/remove_ai` | Remove AI member |
+| `/status` | Check match status |
+| `/change_host` | Change match host |
+| `/swap_innings` | Swap innings |
+| `/endgame` | End current match |
+
+---
+
+## ⚙️ TECHNOLOGIES
+
+- Python 3.11+
+- Aiogram 3
+- MongoDB
+- PyMongo
+- Python Dotenv
+- Railway Hosting
+
+---
+
+## 🚀 INSTALLATION
+
+### 1. Clone Repository
+
+```bash
+git clone YOUR_GITHUB_REPOSITORY_URL
+cd YOUR_REPOSITORY_NAME
+```
+
+### 2. Install Requirements
+
+```bash
+pip install -r requirements.txt
+```
+
+### 3. Configure Environment Variables
+
+Create a `.env` file:
+
+```env
+BOT_TOKEN=YOUR_TELEGRAM_BOT_TOKEN
+MONGODB_URI=YOUR_MONGODB_CONNECTION_STRING
+MONGODB_DATABASE=telugu_cricket_rivalry
+DEFAULT_GROUP_ID=
+```
+
+### 4. Start The Bot
+
+```bash
+python -m bot.main
+```
+
+---
+
+## 🚂 RAILWAY DEPLOYMENT
+
+1. Fork or upload this repository to GitHub.
+2. Open Railway.
+3. Create a new project.
+4. Deploy from your GitHub repository.
+5. Add the required environment variables.
+6. Connect your MongoDB database.
+7. Deploy and enjoy!
+
+**Required Railway Variables:**
+
+- `BOT_TOKEN`
+- `MONGODB_URI`
+- `MONGODB_DATABASE`
+- `DEFAULT_GROUP_ID` (optional)
+
+---
+
+## 🔗 OFFICIAL LINKS
+
+<p align="center">
+  <a href="https://t.me/YourBotUsername">
+    <img src="https://img.shields.io/badge/🤖_START_BOT-00CFFF?style=for-the-badge" />
+  </a>
+  <a href="https://t.me/YourSupportGroup">
+    <img src="https://img.shields.io/badge/💬_SUPPORT_GROUP-8A2BE2?style=for-the-badge" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://t.me/YourUpdatesChannel">
+    <img src="https://img.shields.io/badge/📢_UPDATES_CHANNEL-FF1744?style=for-the-badge" />
+  </a>
+  <a href="https://t.me/YourOwnerUsername">
+    <img src="https://img.shields.io/badge/👑_OWNER-FFD700?style=for-the-badge" />
+  </a>
+</p>
+
+| Link | Telegram URL |
+|---|---|
+| 🤖 Bot | `https://t.me/YourBotUsername` |
+| 💬 Support Group | `https://t.me/YourSupportGroup` |
+| 📢 Updates Channel | `https://t.me/YourUpdatesChannel` |
+| 👑 Owner | `https://t.me/YourOwnerUsername` |
+
+---
+
+## ⚠️ IMPORTANT NOTES
+
+- MongoDB connection is required.
+- Disable Telegram Bot Privacy Mode for group gameplay.
+- Give the bot permission to send messages and media.
+- Configure Telegram media file IDs in `bot/services/event_media.py`.
+- Rainy weather uses a simplified overs-reduction rule, not official DLS.
+- Some menu modes are not yet implemented.
+
+---
+
+## 📜 LICENSE
+
+This project is distributed under the MIT License. See [LICENSE](LICENSE).
+
+---
+
+<p align="center">
+  <img src="https://img.shields.io/badge/MADE_WITH-❤️_AND_PYTHON-FF1744?style=for-the-badge" />
+</p>
+
+<h2 align="center">🏏 TELUGU CRICKET RIVALRY 🏏</h2>
+
+<p align="center">
+  <b>⚡ PLAY HARD • SCORE BIG • RULE THE GAME ⚡</b>
+</p>
+
+<p align="center">
+  <i>ONE GAME. TWO TEAMS. ONE CHAMPION.</i>
+</p>
