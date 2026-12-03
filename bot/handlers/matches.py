@@ -636,113 +636,195 @@ async def captain_selected(callback: CallbackQuery):
             reply_markup=toss_kb()
         )
 
-@router.message(Command("toss"))
-async def toss_cmd(message: Message):
-    match = await active_match(message.chat.id)
 
-    if not match or not await require_host(message, match):
-        await message.reply("❌ Only Host Can Control This Game!")
-        return
+def get_toss_side(match, user_id):
+    if user_id == match.get("host_id"):
+        return "HOST"
 
-    team_a = match["teams"]["A"]
-    team_b = match["teams"]["B"]
+    for side in ("A", "B"):
+        if match["teams"][side].get("captain_id") == user_id:
+            return side
 
-    captain_a = team_a.get("captain_id")
-    captain_b = team_b.get("captain_id")
+    return None
 
-    if not captain_a or not captain_b:
-        await message.reply("❌ First select both team captains!")
-        return
-
-    def get_captain(team, uid):
-        player = next(
-            (p for p in team["members"] if p["user_id"] == uid),
-            None
-        )
-        return mention(uid, player["name"] if player else "Captain")
-
-    cap_a = get_captain(team_a, captain_a)
-    cap_b = get_captain(team_b, captain_b)
-
-    announcement = (
-        "🎲 🎯 <b>IT'S TOSS TIME!</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"🔵 <b>{team_a['name']}</b>\n"
-        f"👑 Captain: {cap_a}\n\n"
-        f"🔴 <b>{team_b['name']}</b>\n"
-        f"👑 Captain: {cap_b}\n"
-    )
-
-    await message.answer(
-        announcement,
-        reply_markup=toss_kb()
-    )
 
 @router.callback_query(F.data.startswith("toss:"))
 async def toss_result(callback: CallbackQuery):
     match = await active_match(callback.message.chat.id)
 
-    if not match or not await require_host(callback, match):
+    if not match:
+        await callback.answer("No active match!", show_alert=True)
+        return
+
+    side = get_toss_side(match, callback.from_user.id)
+
+    if not side:
         await callback.answer(
-            "Only Host Can Control This Game!",
+            "Only Host and Team Captains can control Toss!",
             show_alert=True
         )
         return
 
-    team_a = match["teams"]["A"]
-    team_b = match["teams"]["B"]
+    action = callback.data.split(":")[1]
 
-    captain_a = team_a.get("captain_id")
-    captain_b = team_b.get("captain_id")
+    # Dice mode
+    if action == "dice":
+        await callback.message.edit_reply_markup(reply_markup=None)
 
-    if not captain_a or not captain_b:
-        await callback.answer(
-            "First select both captains!",
-            show_alert=True
-        )
+        if side == "HOST":
+            await callback.message.answer(
+                "🎲 <b>HOST: SELECT CALLING TEAM</b>",
+                reply_markup=toss_team_kb()
+            )
+        else:
+            await callback.message.answer(
+                "🎲 <b>CHOOSE YOUR CALL!</b>",
+                reply_markup=odd_even_kb(side)
+            )
+
+        await callback.answer()
         return
 
-    winner = random.choice(["A", "B"])
+    # Normal Heads / Tails toss
+    if action in ("heads", "tails"):
+        await callback.message.edit_reply_markup(reply_markup=None)
 
-    await matches.update_one(
-        {"_id": match["_id"]},
-        {
-            "$set": {
+        winner = random.choice(["A", "B"])
+
+        await matches.update_one(
+            {"_id": match["_id"]},
+            {"$set": {
                 "toss_winner": winner,
                 "stage": "decision"
-            }
-        }
-    )
-
-    def get_captain(team, uid):
-        player = next(
-            (p for p in team["members"] if p["user_id"] == uid),
-            None
+            }}
         )
-        return mention(uid, player["name"] if player else "Captain")
 
-    cap_a = get_captain(team_a, captain_a)
-    cap_b = get_captain(team_b, captain_b)
+        winning_team = match["teams"][winner]
 
-    winning_team = team_a if winner == "A" else team_b
-    winning_captain = cap_a if winner == "A" else cap_b
+        await callback.message.answer(
+            f"🪙 Result: <b>{action.upper()}</b>\n\n"
+            f"🏆 <b>{winning_team['name']} WON THE TOSS!</b>\n\n"
+            "Choose Bat or Bowl:",
+            reply_markup=bat_bowl_kb()
+        )
 
-    result = (
-        "━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"🏆 <b>{team_a['name']}</b> — {cap_a}\n"
-        "🆚\n"
-        f"🏆 <b>{team_b['name']}</b> — {cap_b}\n\n"
-        f"🎉 <b>{winning_team['name']} WON THE TOSS!</b>\n\n"
-        f"👑 <b>Winning Captain:</b> {winning_captain}\n\n"
-        "Choose Bat or Bowl:"
-    )
+        await callback.answer()
+        return
+
+    await callback.answer("Invalid toss option!")
+
+
+@router.callback_query(F.data.startswith("toss_team:"))
+async def toss_team_selected(callback: CallbackQuery):
+    match = await active_match(callback.message.chat.id)
+
+    if not match or callback.from_user.id != match.get("host_id"):
+        await callback.answer(
+            "Only Host can select the calling team!",
+            show_alert=True
+        )
+        return
+
+    side = callback.data.split(":")[1]
+
+    if side not in ("A", "B"):
+        await callback.answer("Invalid team!", show_alert=True)
+        return
+
+    await callback.message.edit_reply_markup(reply_markup=None)
 
     await callback.message.answer(
-        result,
-        reply_markup=bat_bowl_kb()
+        f"🎲 <b>{match['teams'][side]['name']} SELECTED!</b>\n\n"
+        "Choose ODD or EVEN:",
+        reply_markup=odd_even_kb(side)
     )
 
     await callback.answer()
+
+@router.callback_query(F.data.startswith("toss_call:"))
+async def toss_call_result(callback: CallbackQuery):
+    match = await active_match(callback.message.chat.id)
+
+    if not match:
+        await callback.answer("No active match!", show_alert=True)
+        return
+
+    user_side = get_toss_side(match, callback.from_user.id)
+
+    if not user_side:
+        await callback.answer(
+            "Only Host and Team Captains can control Toss!",
+            show_alert=True
+        )
+        return
+
+    _, side, call = callback.data.split(":")
+
+    if side not in ("A", "B") or call not in ("odd", "even"):
+        await callback.answer("Invalid call!", show_alert=True)
+        return
+
+    # Captains can only call for their own team.
+    # Host can call for either selected team.
+    if user_side != "HOST" and user_side != side:
+        await callback.answer(
+            "You can only call for your own team!",
+            show_alert=True
+        )
+        return
+
+    if match.get("stage") == "decision":
+        await callback.answer("Toss already completed!", show_alert=True)
+        return
+
+    await callback.message.edit_reply_markup(reply_markup=None)
+    await callback.answer("🎲 Rolling Dice!")
+
+    # Telegram native animated dice
+    dice_message = await callback.bot.send_dice(
+        chat_id=callback.message.chat.id,
+        emoji="🎲"
+    )
+
+    dice_value = dice_message.dice.value
+
+    # Wait for dice animation
+    await asyncio.sleep(3)
+
+    is_odd = dice_value % 2 == 1
+    call_won = (
+        (call == "odd" and is_odd)
+        or (call == "even" and not is_odd)
+    )
+
+    winner = side if call_won else ("B" if side == "A" else "A")
+
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {"$set": {
+            "toss_winner": winner,
+            "toss_dice_value": dice_value,
+            "toss_call": call,
+            "stage": "decision"
+        }}
+    )
+
+    winning_team = match["teams"][winner]
+    calling_team = match["teams"][side]
+
+    parity = "ODD" if is_odd else "EVEN"
+
+    await callback.message.answer(
+        "🎲 <b>TOSS RESULT</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n\n"
+        f"🎯 Calling Team: <b>{calling_team['name']}</b>\n"
+        f"📢 Call: <b>{call.upper()}</b>\n"
+        f"🎲 Dice Number: <b>{dice_value}</b>\n"
+        f"🔢 Result: <b>{parity}</b>\n\n"
+        f"🏆 <b>{winning_team['name']} WON THE TOSS!</b>\n\n"
+        "🏏 Choose Bat or Bowl:",
+        reply_markup=bat_bowl_kb()
+    )
     
 @router.callback_query(F.data.startswith("decision:"))
 async def bat_bowl_decision(callback: CallbackQuery):
