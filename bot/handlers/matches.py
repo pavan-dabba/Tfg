@@ -858,7 +858,7 @@ async def bat_bowl_decision(callback: CallbackQuery):
             crown = " 👑" if match["teams"][side].get("captain_id") == player["user_id"] else ""
             roster_lines.append(f"{index}. {mention(player['user_id'], player['name'])}{crown}")
     await callback.message.answer("\n".join(roster_lines))
-                match_start_caption = (
+    match_start_caption = (
         "🏏 <b>MATCH STARTS!</b>\n"
         f"Overs: {match['settings'].get('overs')} | "
         f"Wickets: {match['settings'].get('wickets')}\n"
@@ -875,11 +875,6 @@ async def bat_bowl_decision(callback: CallbackQuery):
     if not sent:
         await callback.message.answer(match_start_caption)
 
-    from bot.handlers.game import begin_opening_selection
-    updated = await matches.find_one({"_id": match["_id"]})
-    await begin_opening_selection(callback.message, updated, batting, bowling)
-    await callback.answer()
-        from bot.handlers.game import begin_opening_selection
     from bot.handlers.game import begin_opening_selection
     updated = await matches.find_one({"_id": match["_id"]})
     await begin_opening_selection(callback.message, updated, batting, bowling)
