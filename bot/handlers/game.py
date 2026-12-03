@@ -112,18 +112,36 @@ async def begin_opening_selection(message, match, batting, bowling):
 
 
 def _player_keyboard(role, match_id, players, exclude=None):
-    exclude = {int(uid) for uid in (exclude or [])}
+    exclude = {
+        int(uid)
+        for uid in (exclude or [])
+        if uid is not None
+    }
+
+    eligible = [
+        player for player in players
+        if not player.get("is_ai")
+    ]
+
+    available = [
+        player for player in eligible
+        if int(player["user_id"]) not in exclude
+    ]
+
+    # Bowler rotation:
+    # Show other players first.
+    # If nobody else is available, allow the previous bowler again.
+    if role == "bowler" and not available:
+        available = eligible
+
     rows = []
 
-    for player in players:
+    for player in available:
         user_id = int(player["user_id"])
-
-        if user_id in exclude or player.get("is_ai"):
-            continue
 
         rows.append([
             InlineKeyboardButton(
-                text=player["name"][:45],
+                text=f"⚾ {player['name'][:38]}",
                 callback_data=(
                     f"pick:{role}:{match_id}:{user_id}"
                 )
