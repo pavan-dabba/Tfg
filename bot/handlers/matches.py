@@ -964,14 +964,51 @@ async def change_host(message: Message):
 @router.callback_query(F.data.startswith("newhost:"))
 async def newhost(callback: CallbackQuery):
     match = await active_match(callback.message.chat.id)
+
     if not match or not await require_host_or_admin(callback, match):
-        await callback.answer("Only Host or Group Admin!", show_alert=True); return
+        await callback.answer(
+            "Only Host or Group Admin!",
+            show_alert=True
+        )
+        return
+
     uid = int(callback.data.split(":")[-1])
-    player = next((p for s in ("A", "B") for p in match["teams"][s]["members"] if p["user_id"] == uid), None)
+
+    player = next(
+        (
+            p for s in ("A", "B")
+            for p in match["teams"][s]["members"]
+            if p["user_id"] == uid
+        ),
+        None
+    )
+
     if not player:
-        await callback.answer("Player not found", show_alert=True); return
-    await matches.update_one({"_id": match["_id"]}, {"$set": {"host_id": uid, "host_name": player["name"]}})
-    await callback.message.answer(f"👑 New Host: {mention(uid, player['name'])}")
+        await callback.answer("Player not found", show_alert=True)
+        return
+
+    # Update new host
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {
+            "$set": {
+                "host_id": uid,
+                "host_name": player["name"]
+            }
+        }
+    )
+
+    # Delete Choose new host message and buttons
+    try:
+        await callback.message.delete()
+    except Exception as exc:
+        print(f"Host selection message delete failed: {exc}")
+
+    # Announce new host
+    await callback.message.answer(
+        f"👑 New Host: {mention(uid, player['name'])}"
+    )
+
     await callback.answer()
 
 @router.message(Command("endgame"))
