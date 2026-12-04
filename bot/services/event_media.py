@@ -63,6 +63,7 @@ MEDIA_KIND = {
 }
 
 
+
 async def send_event_media(message, key: str, caption: str | None = None, chat_id=None):
     value = MEDIA.get(key)
 
@@ -82,15 +83,26 @@ async def send_event_media(message, key: str, caption: str | None = None, chat_i
         elif path and path.suffix.lower() == ".mp4":
             kind = "video"
 
-        if kind == "animation":
-            target = chat_id or message.chat.id
+        target = chat_id or message.chat.id
 
-if kind == "animation":
-    await message.bot.send_animation(target, file, caption=caption)
-elif kind == "photo":
-    await message.bot.send_photo(target, file, caption=caption)
-else:
-    await message.bot.send_video(target, file, caption=caption)
+        if kind == "animation":
+            await message.bot.send_animation(
+                chat_id=target,
+                animation=file,
+                caption=caption
+            )
+        elif kind == "photo":
+            await message.bot.send_photo(
+                chat_id=target,
+                photo=file,
+                caption=caption
+            )
+        else:
+            await message.bot.send_video(
+                chat_id=target,
+                video=file,
+                caption=caption
+            )
 
         return True
 
