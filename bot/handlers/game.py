@@ -3310,18 +3310,42 @@ def _final_report(
     return "\n".join(lines)
 
 
+
 def _over_summary(inn, match):
-    lines = [
-        f"📊 <b>END OF OVER {inn['legal_balls'] // 6}</b>",
-        f"🏏 Team {inn['batting']}: "
-        f"{inn['runs']}/{inn['wickets']} "
-        f"({overs_text(inn['legal_balls'])} ov)",
-        f"📈 Current Run Rate: "
-        f"{run_rate(inn['runs'], inn['legal_balls']):.2f}",
-        "",
-        "<b>🏏 BATTING SCORECARD</b>",
-        "Player | R(B) | 4s | 6s | SR | Status"
-    ]
+    batting_side = inn.get("batting", "A")
+    bowling_side = inn.get("bowling", "B")
+
+    def make_table(headers, rows):
+        widths = [
+            max(
+                len(str(headers[i])),
+                max(
+                    (len(str(row[i])) for row in rows),
+                    default=0
+                )
+            )
+            for i in range(len(headers))
+        ]
+
+        header = "  ".join(
+            str(value).ljust(widths[i])
+            for i, value in enumerate(headers)
+        )
+
+        separator = "─" * len(header)
+
+        body = [
+            "  ".join(
+                str(value).ljust(widths[i])
+                for i, value in enumerate(row)
+            )
+            for row in rows
+        ]
+
+        return "\n".join([header, separator] + body)
+
+    # BATTING SCORECARD
+    batting_rows = []
 
     for player in inn.get("batters", {}).values():
         sr = strike_rate(
@@ -3329,61 +3353,65 @@ def _over_summary(inn, match):
             player.get("balls", 0)
         )
 
-        status = (
-            "OUT"
-            if player.get("out")
-            else "NOT OUT"
-        )
+        status = "OUT" if player.get("out") else "NOT OUT"
 
-        lines.append(
-            f"{escape(player.get('name', 'Player'))} | "
-            f"{player.get('runs', 0)}"
-            f"({player.get('balls', 0)}) | "
-            f"{player.get('fours', 0)} | "
-            f"{player.get('sixes', 0)} | "
-            f"{sr:.2f} | {status}"
-        )
+        batting_rows.append([
+            player.get("name", "Player"),
+            f"{player.get('runs', 0)}({player.get('balls', 0)})",
+            str(player.get("fours", 0)),
+            str(player.get("sixes", 0)),
+            f"{sr:.2f}",
+            status
+        ])
 
-    lines += [
-        "",
-        "<b>⚾ BOWLING SCORECARD</b>",
-        "Bowler | O | R | W | Econ"
-    ]
+    batting_table = make_table(
+        ["PLAYER", "R(B)", "4s", "6s", "SR", "STATUS"],
+        batting_rows
+    )
+
+    # BOWLING SCORECARD
+    bowling_rows = []
 
     for player in inn.get("bowlers", {}).values():
-        legal = int(
-            player.get("legal_balls", 0)
-        )
+        legal = int(player.get("legal_balls", 0))
 
         econ_value = economy(
             player.get("runs", 0),
             legal
         )
 
-        lines.append(
-            f"{escape(player.get('name', 'Player'))} | "
-            f"{overs_text(legal)} | "
-            f"{player.get('runs', 0)} | "
-            f"{player.get('wickets', 0)} | "
+        bowling_rows.append([
+            player.get("name", "Player"),
+            overs_text(legal),
+            str(player.get("runs", 0)),
+            str(player.get("wickets", 0)),
             f"{econ_value:.2f}"
-        )
+        ])
 
+    bowling_table = make_table(
+        ["BOWLER", "O", "R", "W", "ECO"],
+        bowling_rows
+    )
+
+    # EXTRAS
     extras = inn.get("extras", {})
 
-    lines += [
-        "",
+    extras_text = (
         f"➕ Extras: {extras_total(extras)} "
         f"(W {extras.get('wides', 0)}, "
         f"NB {extras.get('no_balls', 0)}, "
         f"B {extras.get('byes', 0)}, "
         f"LB {extras.get('leg_byes', 0)})"
-    ]
+    )
 
+    # FALL OF WICKETS
     fow = inn.get("fall_of_wickets", [])
 
+    fow_text = ""
+
     if fow:
-        lines.append(
-            "💥 Fall of wickets: "
+        fow_text = (
+            "\n💥 Fall of Wickets: "
             + ", ".join(
                 f"{w.get('score')}/{w.get('wicket')} "
                 f"({w.get('over')})"
@@ -3391,13 +3419,30 @@ def _over_summary(inn, match):
             )
         )
 
-    lines.append(
-        f"🤝 Current Partnership: "
-        f"{inn.get('partnership', 0)} runs"
-    )
+    # FINAL MESSAGE
+    lines = [
+        f"📊 <b>END OF OVER {inn['legal_balls'] // 6}</b>",
+        "",
+        f"🏏 <b>TEAM {batting_side} BATTING</b>",
+        (
+            f"<b>TEAM {batting_side} — "
+            f"{inn['runs']}/{inn['wickets']} "
+            f"({overs_text(inn['legal_balls'])} Ov)</b>"
+        ),
+        f"📈 Run Rate: {run_rate(inn['runs'], inn['legal_balls']):.2f}",
+        "",
+        "<b>🏏 BATTING SCORECARD</b>",
+        f"<pre>{escape(batting_table)}</pre>",
+        "",
+        f"<b>⚾ TEAM {bowling_side} BOWLING</b>",
+        f"<pre>{escape(bowling_table)}</pre>",
+        "",
+        extras_text,
+        f"🤝 Partnership: {inn.get('partnership', 0)} runs",
+        fow_text
+    ]
 
     return "\n".join(lines)
-
 
 @router.callback_query(F.data.startswith("bringback:"))
 async def bring_back(callback: CallbackQuery):
