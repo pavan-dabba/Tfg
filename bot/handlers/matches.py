@@ -68,6 +68,9 @@ async def newmatch(message: Message):
 
 @router.callback_query(F.data == "mode:team")
 async def team_mode(callback: CallbackQuery):
+    await
+callback.message.edit_reply_markup(reply_markup=None)
+
     await callback.message.answer("👥 <b>TEAM MATCH</b>\nWho will host? (Anyone can tap)", reply_markup=host_claim_kb())
     await callback.answer()
 
@@ -91,6 +94,7 @@ async def claim_host(callback: CallbackQuery):
     }
     result = await matches.insert_one(doc)
     doc["_id"] = result.inserted_id
+    await callback.message.edit_reply_markup(reply_markup=None)
     await callback.message.answer(await roster_text(doc), reply_markup=join_kb())
     await callback.answer("You are the host!")
 
