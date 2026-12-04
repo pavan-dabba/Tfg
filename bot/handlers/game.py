@@ -1586,8 +1586,6 @@ async def batter_number_group(message: Message):
         await message.answer(report)
         return
 
-                    await message.answer(report)
-        return
 
     if innings_finished:
         target = inn["runs"] + 1
@@ -2226,8 +2224,6 @@ async def batter_number_group(message: Message):
         await message.answer(report)
         return
 
-                    await message.answer(report)
-        return
 
     if innings_finished:
         target = inn["runs"] + 1
@@ -2876,8 +2872,6 @@ async def batter_number_group(message: Message):
         await message.answer(report)
         return
 
-                    await message.answer(report)
-        return
 
     if innings_finished:
         target = inn["runs"] + 1
