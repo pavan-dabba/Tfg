@@ -1054,7 +1054,8 @@ async def bowler_number_dm(message: Message):
     caption=(
         "✅ <b>Bowler sent!</b>\n"
         "🏏 Batter, type 1-6 in group!"
-    )
+    ),
+    chat_id=match["chat_id"]
 )
     except Exception:
         pass
