@@ -3871,3 +3871,80 @@ async def change_cap_cancel(callback: CallbackQuery):
 
     await callback.answer("Selection cancelled!")
 
+
+@router.message(Command("host"))
+async def host_command(message: Message):
+    if not message.from_user:
+        return
+
+    match = await _active(message.chat.id)
+
+    if not match:
+        await message.reply("❌ No active match found!")
+        return
+
+    caller_id = message.from_user.id
+    caller, _ = _member_any(match, caller_id)
+
+    # Only Team A and Team B players can use /host
+    if not caller:
+        await message.reply(
+            "❌ Only match players can use this command!"
+        )
+        return
+
+    # Global 30 seconds cooldown for the whole match
+    now = datetime.now(timezone.utc)
+    last_used = match.get("host_cooldown")
+
+    if last_used:
+        if isinstance(last_used, str):
+            last_used = datetime.fromisoformat(last_used)
+
+        if last_used.tzinfo is None:
+            last_used = last_used.replace(tzinfo=timezone.utc)
+
+        elapsed = (now - last_used).total_seconds()
+
+        if elapsed < 30:
+            await message.reply(
+                "😎 Chill dude! Wait 30 seconds "
+                "before calling the host again."
+            )
+            return
+
+    host_id = match.get("host_id")
+
+    if not host_id:
+        await message.reply("❌ Host not found!")
+        return
+
+    host, _ = _member_any(match, host_id)
+    host_name = host["name"] if host else "Host"
+
+    caption = (
+        "📢 <b>HOST IS BEING CALLED!</b>\n\n"
+        f"👑 <b>Host:</b> {mention(host_id, host_name)}\n"
+        f"📞 <b>Called by:</b> "
+        f"{mention(caller_id, caller['name'])}"
+    )
+
+    # Send video with caption; if video is unavailable, send text
+    sent = await send_event_media(
+        message,
+        "host_calling",
+        caption
+    )
+
+    if not sent:
+        await message.answer(caption)
+
+    # Start global cooldown
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {
+            "$set": {
+                "host_cooldown": now.isoformat()
+            }
+        }
+    )
