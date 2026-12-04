@@ -33,7 +33,7 @@ MEDIA = {
     "hat_trick": "media/hat_trick.mp4",
 
     # MATCH RESULT VIDEO
-    "match_result": "media/match_result",
+    "match_result": "media/match_result.mp4",
 }
 
 MEDIA_KIND = {
