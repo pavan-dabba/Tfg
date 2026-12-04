@@ -1586,7 +1586,11 @@ async def batter_number_group(message: Message):
         await message.answer(report)
         return
 
-            target = inn["runs"] + 1
+                    await message.answer(report)
+        return
+
+    if innings_finished:
+        target = inn["runs"] + 1
 
         innings_caption = (
             "🏁 <b>INNINGS 1 COMPLETED!</b>\n"
@@ -2222,7 +2226,11 @@ async def batter_number_group(message: Message):
         await message.answer(report)
         return
 
-            target = inn["runs"] + 1
+                    await message.answer(report)
+        return
+
+    if innings_finished:
+        target = inn["runs"] + 1
 
         innings_caption = (
             "🏁 <b>INNINGS 1 COMPLETED!</b>\n"
@@ -2868,7 +2876,11 @@ async def batter_number_group(message: Message):
         await message.answer(report)
         return
 
-            target = inn["runs"] + 1
+                    await message.answer(report)
+        return
+
+    if innings_finished:
+        target = inn["runs"] + 1
 
         innings_caption = (
             "🏁 <b>INNINGS 1 COMPLETED!</b>\n"
