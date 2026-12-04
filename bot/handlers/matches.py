@@ -896,12 +896,57 @@ async def swap_innings(message: Message):
         "batters": {}, "bowlers": {}, "fall_of_wickets": [], "partnership": 0,
         "partnership_balls": 0, "partnership_milestones": [], "hat_trick_streak": 0}
     await matches.update_one({"_id": match["_id"]}, {"$push": {"innings": second}, "$set": {"current_innings": 2, "stage": "live", "current": {}}})
-    await send_event_media(message, "innings_2")
-    lines = ["⚡ <b>INNINGS 2 STARTS!</b>", f"Team {batting} need {target} to win!", "", f"🏏 <b>Batting: Team {batting}</b>"]
-    lines += [f"  • {'👑 ' if match['teams'][batting].get('captain_id') == p['user_id'] else ''}{mention(p['user_id'], p['name'])}" for p in match['teams'][batting]['members']]
-    lines += ["", f"⚾ <b>Bowling: Team {bowling}</b>"]
-    lines += [f"  • {'👑 ' if match['teams'][bowling].get('captain_id') == p['user_id'] else ''}{mention(p['user_id'], p['name'])}" for p in match['teams'][bowling]['members']]
-    await message.answer("\n".join(lines))
+    
+    batting_captain_id = match["teams"][batting].get("captain_id")
+    bowling_captain_id = match["teams"][bowling].get("captain_id")
+
+    batting_captain = next(
+        (
+            p for p in match["teams"][batting]["members"]
+            if int(p["user_id"]) == int(batting_captain_id)
+        ),
+        None
+    )
+
+    bowling_captain = next(
+        (
+            p for p in match["teams"][bowling]["members"]
+            if int(p["user_id"]) == int(bowling_captain_id)
+        ),
+        None
+    )
+
+    batting_captain_mention = (
+        mention(batting_captain["user_id"], batting_captain["name"])
+        if batting_captain else "Not set"
+    )
+
+    bowling_captain_mention = (
+        mention(bowling_captain["user_id"], bowling_captain["name"])
+        if bowling_captain else "Not set"
+    )
+
+    innings_2_caption = (
+        "⚡ <b>INNINGS 2 STARTS!</b>\n\n"
+        f"Team {batting} need {target} runs to win\n\n"
+        f"🏏 Batting: Team {batting}\n"
+        f"👑 Captain: {batting_captain_mention}\n"
+        f"⚾ Bowling: Team {bowling}\n"
+        f"👑 Captain: {bowling_captain_mention}"
+    )
+
+    sent = await send_event_media(
+        message,
+        "innings_2",
+        caption=innings_2_caption
+    )
+
+    if not sent:
+        await message.answer(
+            innings_2_caption,
+            parse_mode="HTML"
+        )
+
     updated = await matches.find_one({"_id": match["_id"]})
     from bot.handlers.game import begin_opening_selection
     await begin_opening_selection(message, updated, batting, bowling)
