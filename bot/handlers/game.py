@@ -14,6 +14,7 @@ from aiogram.types import (
 )
 from aiogram.filters.command import CommandObject
 from bson import ObjectId
+from aiogram.filters import Command
 
 from bot.db import matches
 from bot.services.event_media import send_event_media
@@ -3498,3 +3499,375 @@ async def bring_back(callback: CallbackQuery):
         return
 
     await _announce_next_ball(callback.message, latest)
+
+
+def change_cap_players_keyboard(match, side):
+    current_captain = match["teams"][side].get("captain_id")
+    other_side = "B" if side == "A" else "A"
+    other_captain = match["teams"][other_side].get("captain_id")
+
+    rows = []
+
+    for player in match["teams"][side]["members"]:
+        uid = int(player["user_id"])
+
+        if player.get("is_ai"):
+            continue
+
+        if uid == int(current_captain or 0):
+            continue
+
+        if uid == int(other_captain or 0):
+            continue
+
+        rows.append([
+            InlineKeyboardButton(
+                text=player["name"][:35],
+                callback_data=f"cc_player:{match['_id']}:{side}:{uid}"
+            )
+        ])
+
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def change_cap_team_keyboard(match_id):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(
+                text="🔵 Team A",
+                callback_data=f"cc_team:{match_id}:A"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="🔴 Team B",
+                callback_data=f"cc_team:{match_id}:B"
+            )
+        ]
+    ])
+
+
+def change_cap_confirm_keyboard(match_id):
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(
+            text="✅ Confirm",
+            callback_data=f"cc_confirm:{match_id}"
+        ),
+        InlineKeyboardButton(
+            text="❌ Cancel",
+            callback_data=f"cc_cancel:{match_id}"
+        )
+    ]])
+
+
+def can_change_team_captain(match, user_id, side):
+    return (
+        user_id == match.get("host_id")
+        or user_id == match["teams"][side].get("captain_id")
+    )
+
+
+@router.message(Command("change_cap"))
+async def change_cap_command(message: Message):
+
+    match = await _active(message.chat.id)
+
+    if not match:
+        await message.reply("❌ No active match found!")
+        return
+
+    user_id = message.from_user.id
+    is_host = user_id == match.get("host_id")
+
+    own_side = None
+
+    for side in ("A", "B"):
+        if match["teams"][side].get("captain_id") == user_id:
+            own_side = side
+            break
+
+    if not is_host and own_side is None:
+        await message.reply(
+            "❌ Only Host or Team Captain Can Change Captain!"
+        )
+        return
+
+    if is_host:
+        await message.answer(
+            "👑 <b>CHANGE CAPTAIN</b>\n\nSelect a team:",
+            reply_markup=change_cap_team_keyboard(match["_id"]),
+            parse_mode="HTML"
+        )
+        return
+
+    players_keyboard = change_cap_players_keyboard(
+        match,
+        own_side
+    )
+
+    if not players_keyboard.inline_keyboard:
+        await message.reply("❌ No eligible players available!")
+        return
+
+    await message.answer(
+        f"👑 <b>CHANGE TEAM {own_side} CAPTAIN</b>\n\n"
+        "Select the new captain:",
+        reply_markup=players_keyboard,
+        parse_mode="HTML"
+    )
+
+
+@router.callback_query(F.data.startswith("cc_team:"))
+async def change_cap_select_team(callback: CallbackQuery):
+
+    _, match_id, side = callback.data.split(":")
+
+    if side not in ("A", "B"):
+        await callback.answer("Invalid team!", show_alert=True)
+        return
+
+    match = await matches.find_one({
+        "_id": ObjectId(match_id),
+        "chat_id": callback.message.chat.id,
+        "status": "live"
+    })
+
+    if not match:
+        await callback.answer("Match not found!", show_alert=True)
+        return
+
+    if callback.from_user.id != match.get("host_id"):
+        await callback.answer(
+            "Only Host Can Select Another Team!",
+            show_alert=True
+        )
+        return
+
+    keyboard = change_cap_players_keyboard(match, side)
+
+    if not keyboard.inline_keyboard:
+        await callback.answer(
+            "No eligible players available!",
+            show_alert=True
+        )
+        return
+
+    await callback.message.edit_text(
+        f"👑 <b>CHANGE TEAM {side} CAPTAIN</b>\n\n"
+        "Select the new captain:",
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("cc_player:"))
+async def change_cap_select_player(callback: CallbackQuery):
+
+    _, match_id, side, user_id = callback.data.split(":")
+    user_id = int(user_id)
+
+    if side not in ("A", "B"):
+        await callback.answer("Invalid team!", show_alert=True)
+        return
+
+    match = await matches.find_one({
+        "_id": ObjectId(match_id),
+        "chat_id": callback.message.chat.id,
+        "status": "live"
+    })
+
+    if not match:
+        await callback.answer("Match not found!", show_alert=True)
+        return
+
+    if not can_change_team_captain(
+        match, callback.from_user.id, side
+    ):
+        await callback.answer(
+            "You cannot change this team's captain!",
+            show_alert=True
+        )
+        return
+
+    player = _member(match, side, user_id)
+
+    other_side = "B" if side == "A" else "A"
+
+    if (
+        not player
+        or player.get("is_ai")
+        or match["teams"][other_side].get("captain_id") == user_id
+        or match["teams"][side].get("captain_id") == user_id
+    ):
+        await callback.answer(
+            "This player is not eligible!",
+            show_alert=True
+        )
+        return
+
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {
+            "$set": {
+                "pending_change_cap": {
+                    "side": side,
+                    "user_id": user_id,
+                    "name": player["name"],
+                    "requester_id": callback.from_user.id
+                }
+            }
+        }
+    )
+
+    await callback.message.edit_text(
+        f"👑 <b>CONFIRM NEW CAPTAIN</b>\n\n"
+        f"Team: Team {side}\n"
+        f"Player: {mention(user_id, player['name'])}\n\n"
+        "Are you sure you want to make this player captain?",
+        reply_markup=change_cap_confirm_keyboard(match_id),
+        parse_mode="HTML"
+    )
+
+    await callback.answer("Player selected!")
+
+
+@router.callback_query(F.data.startswith("cc_confirm:"))
+async def change_cap_confirm(callback: CallbackQuery):
+
+    _, match_id = callback.data.split(":")
+
+    match = await matches.find_one({
+        "_id": ObjectId(match_id),
+        "chat_id": callback.message.chat.id,
+        "status": "live"
+    })
+
+    if not match:
+        await callback.answer("Match not found!", show_alert=True)
+        return
+
+    pending = match.get("pending_change_cap")
+
+    if (
+        not pending
+        or pending.get("requester_id") != callback.from_user.id
+    ):
+        await callback.answer(
+            "This selection is no longer valid!",
+            show_alert=True
+        )
+        return
+
+    side = pending["side"]
+    user_id = int(pending["user_id"])
+
+    if not can_change_team_captain(
+        match, callback.from_user.id, side
+    ):
+        await callback.answer(
+            "You are not allowed to change this captain!",
+            show_alert=True
+        )
+        return
+
+    player = _member(match, side, user_id)
+    other_side = "B" if side == "A" else "A"
+
+    if (
+        not player
+        or player.get("is_ai")
+        or match["teams"][other_side].get("captain_id") == user_id
+    ):
+        await callback.answer(
+            "Player is no longer eligible!",
+            show_alert=True
+        )
+        return
+
+    result = await matches.update_one(
+        {
+            "_id": match["_id"],
+            "pending_change_cap.requester_id": callback.from_user.id,
+            "pending_change_cap.user_id": user_id,
+            "pending_change_cap.side": side
+        },
+        {
+            "$set": {
+                f"teams.{side}.captain_id": user_id
+            },
+            "$unset": {
+                "pending_change_cap": ""
+            }
+        }
+    )
+
+    if result.modified_count != 1:
+        await callback.answer(
+            "Selection already changed!",
+            show_alert=True
+        )
+        return
+
+    try:
+        await callback.message.delete()
+    except Exception:
+        pass
+
+    await callback.message.answer(
+        f"👑 <b>TEAM {side} NEW CAPTAIN</b>\n\n"
+        f"{mention(user_id, player['name'])} "
+        f"is the new captain of Team {side}! ❤️",
+        parse_mode="HTML"
+    )
+
+    await callback.answer("Captain changed successfully!")
+
+
+@router.callback_query(F.data.startswith("cc_cancel:"))
+async def change_cap_cancel(callback: CallbackQuery):
+
+    _, match_id = callback.data.split(":")
+
+    match = await matches.find_one({
+        "_id": ObjectId(match_id),
+        "chat_id": callback.message.chat.id,
+        "status": "live"
+    })
+
+    if not match:
+        await callback.answer("Match not found!", show_alert=True)
+        return
+
+    pending = match.get("pending_change_cap")
+
+    if (
+        not pending
+        or pending.get("requester_id") != callback.from_user.id
+    ):
+        await callback.answer(
+            "This selection is not yours!",
+            show_alert=True
+        )
+        return
+
+    await matches.update_one(
+        {
+            "_id": match["_id"],
+            "pending_change_cap.requester_id": callback.from_user.id
+        },
+        {
+            "$unset": {
+                "pending_change_cap": ""
+            }
+        }
+    )
+
+    try:
+        await callback.message.delete()
+    except Exception:
+        pass
+
+    await callback.answer("Selection cancelled!")
+
