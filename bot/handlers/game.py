@@ -1048,11 +1048,14 @@ async def bowler_number_dm(message: Message):
     )
 
     try:
-        await message.bot.send_message(
-            match["chat_id"],
-            "✅ <b>Bowler sent!</b>\n"
-            "🏏 Batter, type 1-6 in group!"
-        )
+        await send_event_media(
+    message,
+    "bowler_sent",
+    caption=(
+        "✅ <b>Bowler sent!</b>\n"
+        "🏏 Batter, type 1-6 in group!"
+    )
+)
     except Exception:
         pass
 
