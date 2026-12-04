@@ -68,9 +68,7 @@ async def newmatch(message: Message):
 
 @router.callback_query(F.data == "mode:team")
 async def team_mode(callback: CallbackQuery):
-    await
-callback.message.edit_reply_markup(reply_markup=None)
-
+    await callback.message.edit_reply_markup(reply_markup=None)
     await callback.message.answer("👥 <b>TEAM MATCH</b>\nWho will host? (Anyone can tap)", reply_markup=host_claim_kb())
     await callback.answer()
 
