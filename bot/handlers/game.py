@@ -3460,6 +3460,10 @@ async def bring_back(callback: CallbackQuery):
         }
     )
 
+    await callback.message.edit_reply_markup(
+        reply_markup=None
+    )
+
     await callback.message.answer(
         f"↩️ <b>NEW BATTER:</b> "
         f"{mention(user_id, stats['name'])}",
