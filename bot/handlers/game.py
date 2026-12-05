@@ -19,6 +19,7 @@ from aiogram.types import BufferedInputFile
 from bot.services.scorecard_image import render_scorecard
 
 from bot.db import matches
+from bot.services.score_live_update import render_live_scorecard
 from bot.services.event_media import send_event_media
 from bot.services.captions import build_ball_caption
 from bot.services.formatting import mention
