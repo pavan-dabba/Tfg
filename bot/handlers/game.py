@@ -1458,6 +1458,8 @@ async def batter_number_group(message: Message):
                 )
 
     # End of over and strike rotation.
+    
+    # End of over and strike rotation.
     over_ended = (
         legal_ball_counted
         and inn["legal_balls"] > 0
@@ -1476,8 +1478,26 @@ async def batter_number_group(message: Message):
         await message.answer(
             _over_summary(inn, match)
         )
-        
-        await send_over_scorecard(message, inn, match)
+
+    match["innings"][inn_index] = inn
+
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {
+            "$set": {
+                "innings": match["innings"],
+                "current": current
+            }
+        }
+    )
+
+    # Update the same live scorecard after saving every ball.
+    await send_over_scorecard(
+        message,
+        inn,
+        match,
+        end_of_over=over_ended
+    )
 
     match["innings"][inn_index] = inn
 
@@ -2131,6 +2151,8 @@ async def batter_number_group(message: Message):
                 )
 
     # End of over and strike rotation.
+    
+    # End of over and strike rotation.
     over_ended = (
         legal_ball_counted
         and inn["legal_balls"] > 0
@@ -2149,8 +2171,26 @@ async def batter_number_group(message: Message):
         await message.answer(
             _over_summary(inn, match)
         )
-        
-        await send_over_scorecard(message, inn, match)
+
+    match["innings"][inn_index] = inn
+
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {
+            "$set": {
+                "innings": match["innings"],
+                "current": current
+            }
+        }
+    )
+
+    # Update the same live scorecard after saving every ball.
+    await send_over_scorecard(
+        message,
+        inn,
+        match,
+        end_of_over=over_ended
+    )
 
     match["innings"][inn_index] = inn
 
@@ -2814,6 +2854,8 @@ async def batter_number_group(message: Message):
                 )
 
     # End of over and strike rotation.
+    
+    # End of over and strike rotation.
     over_ended = (
         legal_ball_counted
         and inn["legal_balls"] > 0
@@ -2832,8 +2874,26 @@ async def batter_number_group(message: Message):
         await message.answer(
             _over_summary(inn, match)
         )
-        
-        await send_over_scorecard(message, inn, match)
+
+    match["innings"][inn_index] = inn
+
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {
+            "$set": {
+                "innings": match["innings"],
+                "current": current
+            }
+        }
+    )
+
+    # Update the same live scorecard after saving every ball.
+    await send_over_scorecard(
+        message,
+        inn,
+        match,
+        end_of_over=over_ended
+    )
 
     match["innings"][inn_index] = inn
 
