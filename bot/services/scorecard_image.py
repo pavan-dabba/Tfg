@@ -1,5 +1,5 @@
 
-"""Neon live cricket scorecard renderer and group message updater."""
+"""Neon end-of-over cricket scorecard renderer and group message updater."""
 from __future__ import annotations
 
 import asyncio
@@ -351,7 +351,12 @@ async def send_over_scorecard(
     match: dict,
     end_of_over: bool = False
 ):
-    """Send once, then edit the same group photo after every delivery."""
+    """Send or update the scorecard only at the end of an over."""
+
+    # Do not send a scorecard during individual balls or innings start.
+    if not end_of_over:
+        return
+
     try:
         from aiogram.types import BufferedInputFile, InputMediaPhoto
 
@@ -359,18 +364,11 @@ async def send_over_scorecard(
 
         over_number = int(inn.get("legal_balls", 0) or 0) // 6
 
-        if end_of_over:
-            caption = (
-                f"🏏 END OF OVER {over_number}  |  "
-                f"{inn.get('runs', 0)}/{inn.get('wickets', 0)}  "
-                f"({overs(inn.get('legal_balls', 0))} OVERS)"
-            )
-        else:
-            caption = (
-                f"🏏 LIVE SCORECARD  |  "
-                f"{inn.get('runs', 0)}/{inn.get('wickets', 0)}  "
-                f"({overs(inn.get('legal_balls', 0))})"
-            )
+        caption = (
+            f"🏏 END OF OVER {over_number}  |  "
+            f"{inn.get('runs', 0)}/{inn.get('wickets', 0)}  "
+            f"({overs(inn.get('legal_balls', 0))} OVERS)"
+        )
 
         photo = BufferedInputFile(
             data,
