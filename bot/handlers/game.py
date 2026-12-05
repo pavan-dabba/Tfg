@@ -1368,12 +1368,7 @@ async def batter_number_group(message: Message):
                 current["striker_id"]
             )
 
-    caption = (
-        text
-        + f"\n\n📊 Score: {inn['runs']}/{inn['wickets']} "
-        f"({inn['legal_balls'] // 6}."
-        f"{inn['legal_balls'] % 6} ov)"
-    )
+    caption = text
 
     sent = await send_event_media(
         message,
@@ -2061,12 +2056,7 @@ async def batter_number_group(message: Message):
                 current["striker_id"]
             )
 
-    caption = (
-        text
-        + f"\n\n📊 Score: {inn['runs']}/{inn['wickets']} "
-        f"({inn['legal_balls'] // 6}."
-        f"{inn['legal_balls'] % 6} ov)"
-    )
+    caption = text
 
     sent = await send_event_media(
         message,
@@ -2753,12 +2743,7 @@ async def batter_number_group(message: Message):
                 current["striker_id"]
             )
 
-    caption = (
-        text
-        + f"\n\n📊 Score: {inn['runs']}/{inn['wickets']} "
-        f"({inn['legal_balls'] // 6}."
-        f"{inn['legal_balls'] % 6} ov)"
-    )
+    caption = text
 
     sent = await send_event_media(
         message,
