@@ -1474,7 +1474,7 @@ async def batter_number_group(message: Message):
             _over_summary(inn, match)
         )
 
-    match["innings"][inn_index] = inn
+        match["innings"][inn_index] = inn
 
     await matches.update_one(
         {"_id": match["_id"]},
@@ -1486,14 +1486,14 @@ async def batter_number_group(message: Message):
         }
     )
 
-    # Update the same live scorecard after saving every ball.
-if over_ended:
-    await send_over_scorecard(
-        message,
-        inn,
-        match,
-        end_of_over=True
-    )
+    # Send scorecard only after a completed over.
+    if over_ended:
+        await send_over_scorecard(
+            message,
+            inn,
+            match,
+            end_of_over=True
+        )
 
     match["innings"][inn_index] = inn
 
@@ -2165,7 +2165,7 @@ async def batter_number_group(message: Message):
 
     match["innings"][inn_index] = inn
 
-    await matches.update_one(
+        await matches.update_one(
         {"_id": match["_id"]},
         {
             "$set": {
@@ -2175,14 +2175,14 @@ async def batter_number_group(message: Message):
         }
     )
 
-    # Update the same live scorecard after saving every ball.
-if over_ended:
-    await send_over_scorecard(
-        message,
-        inn,
-        match,
-        end_of_over=True
-    )
+    # Send scorecard only after a completed over.
+    if over_ended:
+        await send_over_scorecard(
+            message,
+            inn,
+            match,
+            end_of_over=True
+        )
 
     match["innings"][inn_index] = inn
 
@@ -2864,7 +2864,7 @@ async def batter_number_group(message: Message):
 
     match["innings"][inn_index] = inn
 
-    await matches.update_one(
+        await matches.update_one(
         {"_id": match["_id"]},
         {
             "$set": {
@@ -2874,14 +2874,14 @@ async def batter_number_group(message: Message):
         }
     )
 
-   # Update the same live scorecard after saving every ball.
-if over_ended:
-    await send_over_scorecard(
-        message,
-        inn,
-        match,
-        end_of_over=True
-    )
+    # Update the same live scorecard after saving every ball.
+    if over_ended:
+        await send_over_scorecard(
+            message,
+            inn,
+            match,
+            end_of_over=True
+        )
 
     match["innings"][inn_index] = inn
 
