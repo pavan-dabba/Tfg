@@ -1485,15 +1485,6 @@ async def batter_number_group(message: Message):
         }
     )
 
-    # Send scorecard only after a completed over.
-    if over_ended:
-        await send_over_scorecard(
-            message,
-            inn,
-            match,
-            end_of_over=True
-        )
-
     match["innings"][inn_index] = inn
 
     await matches.update_one(
@@ -2173,15 +2164,6 @@ async def batter_number_group(message: Message):
             }
         }
     )
-
-    # Send scorecard only after a completed over.
-    if over_ended:
-        await send_over_scorecard(
-            message,
-            inn,
-            match,
-            end_of_over=True
-        )
 
     match["innings"][inn_index] = inn
 
@@ -2872,15 +2854,6 @@ async def batter_number_group(message: Message):
             }
         }
     )
-
-    # Update the same live scorecard after saving every ball.
-    if over_ended:
-        await send_over_scorecard(
-            message,
-            inn,
-            match,
-            end_of_over=True
-        )
 
     match["innings"][inn_index] = inn
 
