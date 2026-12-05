@@ -1,6 +1,6 @@
 """
 TCR Live Scorecard Image Generator
-Clean modern design with premium fonts.
+Clean modern design – fonts loaded from local fonts/ folder.
 """
 
 from __future__ import annotations
@@ -12,6 +12,26 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw, ImageFont
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+
+_HERE = Path(__file__).resolve().parent
+_CANDIDATE_FONT_DIRS = [
+    _HERE / "fonts",                          # bot/services/fonts
+    _HERE.parent / "fonts",                   # bot/fonts
+    _HERE.parent.parent / "fonts",            # project root /fonts
+    Path("fonts"),                            # cwd/fonts
+]
+
+def _find_font_dir() -> Path | None:
+    for d in _CANDIDATE_FONT_DIRS:
+        if d.is_dir() and any(d.glob("*.ttf")):
+            return d
+    return None
+
+FONT_DIR = _find_font_dir()
 
 # ---------------------------------------------------------------------------
 # Theme
@@ -27,72 +47,42 @@ PINK = (255, 60, 160)
 YELLOW = (255, 210, 50)
 RED = (255, 55, 80)
 
-# Premium font paths (fallback chain)
-FONT_TITLE = [  # Big titles / numbers – condensed sporty
-    "/usr/share/fonts/SlidesCarnival/google/Antonio/static/Antonio-Bold.ttf",
-    "/usr/share/fonts/SlidesCarnival/google/Archivo Black/ArchivoBlack-Regular.ttf",
-    "/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Bold.ttf",
-]
-FONT_BOLD = [
-    "/usr/share/fonts/SlidesCarnival/google/Roboto/static/Roboto-Bold.ttf",
-    "/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Bold.ttf",
-    "/usr/share/fonts/SlidesCarnival/google/Open Sans/static/OpenSans-Bold.ttf",
-    "/usr/share/fonts/truetype/lato/Lato-Bold.ttf",
-]
-FONT_SEMI = [
-    "/usr/share/fonts/SlidesCarnival/google/Roboto/static/Roboto-SemiBold.ttf",
-    "/usr/share/fonts/SlidesCarnival/google/Open Sans/static/OpenSans-SemiBold.ttf",
-    "/usr/share/fonts/truetype/lato/Lato-Bold.ttf",
-]
-FONT_REGULAR = [
-    "/usr/share/fonts/SlidesCarnival/google/Roboto/static/Roboto-Regular.ttf",
-    "/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Regular.ttf",
-    "/usr/share/fonts/SlidesCarnival/google/Open Sans/static/OpenSans-Regular.ttf",
-    "/usr/share/fonts/truetype/lato/Lato-Regular.ttf",
-]
-FONT_MEDIUM = [
-    "/usr/share/fonts/SlidesCarnival/google/Roboto/static/Roboto-Medium.ttf",
-    "/usr/share/fonts/SlidesCarnival/google/Open Sans/static/OpenSans-Medium.ttf",
-    "/usr/share/fonts/truetype/lato/Lato-Medium.ttf",
-]
+FONT_FILES = {
+    "title":   ["Antonio-Bold.ttf", "ArchivoBlack-Regular.ttf", "Roboto-Bold.ttf"],
+    "bold":    ["Roboto-Bold.ttf", "Antonio-Bold.ttf"],
+    "semi":    ["Roboto-SemiBold.ttf", "Antonio-SemiBold.ttf", "Roboto-Bold.ttf"],
+    "medium":  ["Roboto-Medium.ttf", "Roboto-SemiBold.ttf", "Roboto-Regular.ttf"],
+    "regular": ["Roboto-Regular.ttf", "Antonio-Regular.ttf"],
+}
 
 
-def _load(paths, size):
-    for path in paths:
-        if Path(path).exists():
-            try:
-                return ImageFont.truetype(path, size=max(10, int(size)))
-            except Exception:
-                continue
+def _load(weight: str, size: int):
+    size = max(10, int(size))
+    if FONT_DIR:
+        for name in FONT_FILES.get(weight, FONT_FILES["regular"]):
+            path = FONT_DIR / name
+            if path.exists():
+                try:
+                    return ImageFont.truetype(str(path), size=size)
+                except Exception:
+                    continue
     return ImageFont.load_default()
 
 
-def _font(size: int, weight: str = "regular"):
-    if weight == "title":
-        return _load(FONT_TITLE, size)
-    if weight == "bold":
-        return _load(FONT_BOLD, size)
-    if weight == "semi":
-        return _load(FONT_SEMI, size)
-    if weight == "medium":
-        return _load(FONT_MEDIUM, size)
-    return _load(FONT_REGULAR, size)
-
-
 def _text(draw, xy, value, size=20, fill=WHITE, weight="regular", anchor=None):
-    draw.text(xy, str(value), font=_font(size, weight), fill=fill, anchor=anchor)
+    draw.text(xy, str(value), font=_load(weight, size), fill=fill, anchor=anchor)
 
 
 def _fit_text(draw, xy, value, max_width, size=20, minimum=11,
               fill=WHITE, weight="regular", anchor=None):
     value = str(value)
     for s in range(int(size), int(minimum) - 1, -1):
-        f = _font(s, weight)
+        f = _load(weight, s)
         bbox = draw.textbbox((0, 0), value, font=f)
         if bbox[2] - bbox[0] <= max_width:
             draw.text(xy, value, font=f, fill=fill, anchor=anchor)
             return
-    draw.text(xy, value, font=_font(minimum, weight), fill=fill, anchor=anchor)
+    draw.text(xy, value, font=_load(weight, minimum), fill=fill, anchor=anchor)
 
 
 def _rounded(draw, xy, fill=None, outline=None, radius=16, width=2):
@@ -209,18 +199,14 @@ def _current_bowlers(match, inn):
 # ---------------------------------------------------------------------------
 
 def _draw_header(draw, width, over_text, date_label):
-    # Logo circle
     cx, cy, r = 55, 48, 32
     draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=BLUE, width=3)
     draw.ellipse((cx - r + 5, cy - r + 5, cx + r - 5, cy + r - 5), fill=(18, 28, 55))
     _text(draw, (cx, cy - 7), "TCR", 15, WHITE, "bold", anchor="mm")
     _text(draw, (cx, cy + 13), "BOT", 11, YELLOW, "semi", anchor="mm")
 
-    # Title – sporty condensed
     _text(draw, (105, 18), "LIVE SCORECARD", 34, WHITE, "title")
     _text(draw, (105, 60), over_text, 15, MUTED, "medium")
-
-    # Date
     _text(draw, (width - 30, 26), date_label, 14, MUTED, "medium", anchor="ra")
 
 
@@ -229,12 +215,10 @@ def _draw_top_cards(draw, match, inn, batting_side, bowling_side):
     card_w, card_h = 500, 130
     y = 105
 
-    # --- BATTING card ---
+    # Batting card
     _rounded(draw, (left_x, y, left_x + card_w, y + card_h), PANEL, BLUE, 18, 3)
-
     _rounded(draw, (left_x + 18, y + 14, left_x + 112, y + 42), (18, 45, 95), BLUE, 12, 1)
     _text(draw, (left_x + 65, y + 28), "BATTING", 12, BLUE, "bold", anchor="mm")
-
     _text(draw, (left_x + 18, y + 50), _team_name(match, batting_side), 22, WHITE, "bold")
 
     runs = int(inn.get("runs", 0) or 0)
@@ -246,12 +230,10 @@ def _draw_top_cards(draw, match, inn, batting_side, bowling_side):
     _text(draw, (left_x + 18, y + 78), f"{runs}/{wickets}", 40, WHITE, "title")
     _text(draw, (left_x + 210, y + 95), f"{_overs(balls)}/{overs_limit} ov  •  EXT {extras}", 15, MUTED, "medium")
 
-    # --- BOWLING card ---
+    # Bowling card
     _rounded(draw, (right_x, y, right_x + card_w, y + card_h), PANEL, PINK, 18, 3)
-
     _rounded(draw, (right_x + 18, y + 14, right_x + 118, y + 42), (75, 22, 55), PINK, 12, 1)
     _text(draw, (right_x + 68, y + 28), "BOWLING", 12, PINK, "bold", anchor="mm")
-
     _text(draw, (right_x + 18, y + 50), _team_name(match, bowling_side), 22, WHITE, "bold")
 
     prev = None
@@ -278,16 +260,13 @@ def _draw_live_bar(draw, match, inn, batting_side, y):
 
     _rounded(draw, (30, y, WIDTH - 30, y + 58), (16, 26, 52), BLUE, 12, 1)
     draw.rectangle((30, y, 42, y + 58), fill=BLUE)
-
     _text(draw, (55, y + 7), "LIVE", 12, BLUE, "bold")
     _text(draw, (55, y + 27), _team_name(match, batting_side), 22, WHITE, "bold")
-
     _text(draw, (WIDTH - 50, y + 29), f"{runs}/{wickets}  ({_overs(balls)} ov)", 26, WHITE, "title", anchor="rm")
 
 
 def _draw_batting_section(draw, match, inn, batting_side, y):
     batters = _current_batters(match, inn)
-
     _text(draw, (40, y + 6), f"BATTING  •  {_team_name(match, batting_side)}", 13, MUTED, "semi")
 
     col_x = [40, 280, 620, 700, 780, 860, 940]
@@ -335,7 +314,6 @@ def _draw_batting_section(draw, match, inn, batting_side, y):
 
 def _draw_bowling_section(draw, match, inn, bowling_side, y):
     bowlers = _current_bowlers(match, inn)
-
     _text(draw, (40, y + 6), f"BOWLING  •  {_team_name(match, bowling_side)}", 13, MUTED, "semi")
 
     col_x = [40, 280, 620, 720, 820, 920]
@@ -428,59 +406,3 @@ async def send_over_scorecard(message, match: dict, inn: dict):
         await message.answer_photo(photo=photo, caption=f"🏏 LIVE SCORECARD — After {over_number}.0 Overs")
     except Exception as exc:
         print(f"TCR scorecard image failed: {exc}")
-
-
-# ---------------------------------------------------------------------------
-# Preview
-# ---------------------------------------------------------------------------
-
-if __name__ == "__main__":
-    sample_match = {
-        "teams": {
-            "A": {
-                "name": "Team A",
-                "members": [
-                    {"user_id": 1, "name": "Mithra"},
-                    {"user_id": 2, "name": "SRI ♥"},
-                    {"user_id": 3, "name": "Destroyer"},
-                ],
-            },
-            "B": {
-                "name": "Team B",
-                "members": [
-                    {"user_id": 11, "name": "Lost Soul"},
-                    {"user_id": 12, "name": "Venus"},
-                ],
-            },
-        },
-        "settings": {"overs": 4, "wickets": 10},
-        "current": {
-            "striker_id": 2,
-            "non_striker_id": 1,
-            "bowler_id": 11,
-        },
-        "innings": [{
-            "number": 1,
-            "batting": "A",
-            "bowling": "B",
-            "runs": 44,
-            "wickets": 3,
-            "legal_balls": 18,
-            "extras": {"wides": 2, "no_balls": 1, "byes": 1, "leg_byes": 0},
-            "batters": {
-                "1": {"name": "Mithra", "runs": 6, "balls": 4, "fours": 0, "sixes": 0, "out": False},
-                "2": {"name": "SRI ♥", "runs": 19, "balls": 8, "fours": 1, "sixes": 1, "out": False},
-                "3": {"name": "Destroyer", "runs": 15, "balls": 5, "fours": 0, "sixes": 1, "out": True},
-            },
-            "bowlers": {
-                "11": {"name": "Lost Soul", "legal_balls": 6, "runs": 5, "wickets": 2},
-                "12": {"name": "Venus", "legal_balls": 3, "runs": 16, "wickets": 1},
-            },
-        }],
-        "current_innings": 1,
-    }
-
-    data = render_scorecard(sample_match, sample_match["innings"][0])
-    with open("tcr_live_scorecard.png", "wb") as f:
-        f.write(data)
-    print("✅ Preview saved → tcr_live_scorecard.png")
