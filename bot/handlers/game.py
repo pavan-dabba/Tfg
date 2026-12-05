@@ -10,7 +10,8 @@ from aiogram.types import (
     Message,
     CallbackQuery,
     InlineKeyboardMarkup,
-    InlineKeyboardButton
+    InlineKeyboardButton,
+    BufferedInputFile
 )
 from aiogram.filters.command import CommandObject
 from bson import ObjectId
@@ -18,8 +19,8 @@ from aiogram.filters import Command
 
 from bot.db import matches
 from bot.services.event_media import send_event_media
-from bot.services.captions import build_ball_caption
 from bot.services.formatting import mention
+from bot.services.scorecard_image import render_scorecard
 from bot.services.statistics import (
     overs_text,
     strike_rate,
@@ -1087,7 +1088,7 @@ async def bowler_number_dm(message: Message):
 
 @router.message(
     F.chat.type.in_({"group", "supergroup"}),
-    F.text.regexp(r"^[0-6]$")
+    F.text.regexp(r"^[1-6]$")
 )
 async def batter_number_group(message: Message):
     match = await _active(message.chat.id)
@@ -1215,7 +1216,6 @@ async def batter_number_group(message: Message):
             "no_ball"
             if is_no_ball
             else {
-                0: "dot",
                 1: "run_1",
                 2: "run_2",
                 3: "run_3",
@@ -1340,6 +1340,26 @@ async def batter_number_group(message: Message):
             inn["hat_trick_streak"] = 0
             inn["hat_trick_bowler_id"] = None
 
+        text = (
+            f"🏏 {mention(batter['user_id'], batter['name'])} "
+            f"scored {runs} RUNS!"
+        )
+
+        if runs == 4:
+            text += "\n🎯 FOUR!"
+
+        if runs == 6:
+            text += "\n🚀 SIX!"
+
+        if is_no_ball:
+            selected_wickets = match["settings"].get("wickets", 10)
+            wickets_label = (
+                "Auto (All Out)"
+                if selected_wickets == "auto"
+                else str(selected_wickets)
+            )
+            text += f"\n🚫 NO-BALL!\n🎯 Wickets per innings: {wickets_label}"
+
         if runs % 2 == 1:
             (
                 current["striker_id"],
@@ -1349,16 +1369,7 @@ async def batter_number_group(message: Message):
                 current["striker_id"]
             )
 
-    caption = build_ball_caption(
-        result_number=batter_number,
-        is_wicket=is_wicket,
-        is_no_ball=is_no_ball,
-        batter=batter,
-        bowler=bowler,
-        batter_stats=bat,
-        bowler_stats=bowl,
-        innings=inn,
-    )
+    caption = text
 
     sent = await send_event_media(
         message,
@@ -1463,6 +1474,7 @@ async def batter_number_group(message: Message):
         await message.answer(
             _over_summary(inn, match)
         )
+        await _send_over_scorecard(message, inn, match)
 
         match["innings"][inn_index] = inn
 
@@ -1757,7 +1769,7 @@ async def batter_number_group(message: Message):
 
 @router.message(
     F.chat.type.in_({"group", "supergroup"}),
-    F.text.regexp(r"^[0-6]$")
+    F.text.regexp(r"^[1-6]$")
 )
 async def batter_number_group(message: Message):
     match = await _active(message.chat.id)
@@ -1885,7 +1897,6 @@ async def batter_number_group(message: Message):
             "no_ball"
             if is_no_ball
             else {
-                0: "dot",
                 1: "run_1",
                 2: "run_2",
                 3: "run_3",
@@ -2010,6 +2021,26 @@ async def batter_number_group(message: Message):
             inn["hat_trick_streak"] = 0
             inn["hat_trick_bowler_id"] = None
 
+        text = (
+            f"🏏 {mention(batter['user_id'], batter['name'])} "
+            f"scored {runs} RUNS!"
+        )
+
+        if runs == 4:
+            text += "\n🎯 FOUR!"
+
+        if runs == 6:
+            text += "\n🚀 SIX!"
+
+        if is_no_ball:
+            selected_wickets = match["settings"].get("wickets", 10)
+            wickets_label = (
+                "Auto (All Out)"
+                if selected_wickets == "auto"
+                else str(selected_wickets)
+            )
+            text += f"\n🚫 NO-BALL!\n🎯 Wickets per innings: {wickets_label}"
+
         if runs % 2 == 1:
             (
                 current["striker_id"],
@@ -2019,16 +2050,7 @@ async def batter_number_group(message: Message):
                 current["striker_id"]
             )
 
-    caption = build_ball_caption(
-        result_number=batter_number,
-        is_wicket=is_wicket,
-        is_no_ball=is_no_ball,
-        batter=batter,
-        bowler=bowler,
-        batter_stats=bat,
-        bowler_stats=bowl,
-        innings=inn,
-    )
+    caption = text
 
     sent = await send_event_media(
         message,
@@ -2133,6 +2155,7 @@ async def batter_number_group(message: Message):
         await message.answer(
             _over_summary(inn, match)
         )
+        await _send_over_scorecard(message, inn, match)
 
     match["innings"][inn_index] = inn
 
@@ -2426,7 +2449,7 @@ async def batter_number_group(message: Message):
 
 @router.message(
     F.chat.type.in_({"group", "supergroup"}),
-    F.text.regexp(r"^[0-6]$")
+    F.text.regexp(r"^[1-6]$")
 )
 async def batter_number_group(message: Message):
     match = await _active(message.chat.id)
@@ -2554,7 +2577,6 @@ async def batter_number_group(message: Message):
             "no_ball"
             if is_no_ball
             else {
-                0: "dot",
                 1: "run_1",
                 2: "run_2",
                 3: "run_3",
@@ -2679,6 +2701,26 @@ async def batter_number_group(message: Message):
             inn["hat_trick_streak"] = 0
             inn["hat_trick_bowler_id"] = None
 
+        text = (
+            f"🏏 {mention(batter['user_id'], batter['name'])} "
+            f"scored {runs} RUNS!"
+        )
+
+        if runs == 4:
+            text += "\n🎯 FOUR!"
+
+        if runs == 6:
+            text += "\n🚀 SIX!"
+
+        if is_no_ball:
+            selected_wickets = match["settings"].get("wickets", 10)
+            wickets_label = (
+                "Auto (All Out)"
+                if selected_wickets == "auto"
+                else str(selected_wickets)
+            )
+            text += f"\n🚫 NO-BALL!\n🎯 Wickets per innings: {wickets_label}"
+
         if runs % 2 == 1:
             (
                 current["striker_id"],
@@ -2688,16 +2730,7 @@ async def batter_number_group(message: Message):
                 current["striker_id"]
             )
 
-    caption = build_ball_caption(
-        result_number=batter_number,
-        is_wicket=is_wicket,
-        is_no_ball=is_no_ball,
-        batter=batter,
-        bowler=bowler,
-        batter_stats=bat,
-        bowler_stats=bowl,
-        innings=inn,
-    )
+    caption = text
 
     sent = await send_event_media(
         message,
@@ -2813,6 +2846,7 @@ async def batter_number_group(message: Message):
         await message.answer(
             _over_summary(inn, match)
         )
+        await _send_over_scorecard(message, inn, match)
 
     match["innings"][inn_index] = inn
 
@@ -3429,6 +3463,15 @@ def _final_report(
 
     return "\n".join(lines)
 
+
+
+async def _send_over_scorecard(message, inn, match):
+    """Send the dynamically rendered image immediately below the over summary."""
+    image = render_scorecard(match, inn)
+    await message.answer_photo(
+        BufferedInputFile(image.getvalue(), filename=image.name),
+        caption=f"📊 <b>TFG LIVE SCORECARD — END OF OVER {inn.get('legal_balls', 0) // 6}</b>"
+    )
 
 
 def _over_summary(inn, match):
