@@ -947,7 +947,6 @@ async def _bowler_timeout(
             f"Bowler timeout notification failed: {exc}"
         )
 
-
 @router.message(
     F.chat.type == "private",
     F.text.regexp(r"^[0-9]+$")
@@ -1018,11 +1017,12 @@ async def bowler_number_dm(message: Message):
         )
         return
 
-    # Public groups can be opened by username. For private groups, ask
-    # Telegram for an invite link (the bot must be an administrator).
+    # Create group link
     group_url = None
+
     try:
         group = await message.bot.get_chat(match["chat_id"])
+
         if getattr(group, "username", None):
             group_url = f"https://t.me/{group.username}"
         else:
@@ -1031,9 +1031,10 @@ async def bowler_number_dm(message: Message):
                 creates_join_request=False
             )
             group_url = invite.invite_link
+
     except Exception as exc:
         print(f"Could not create group invite link: {exc}")
-        # This internal link works for members who already belong to the group.
+
         group_url = (
             "https://t.me/c/"
             f"{str(match['chat_id']).replace('-100', '')}"
@@ -1044,40 +1045,45 @@ async def bowler_number_dm(message: Message):
         "Tap GO TO GROUP to return to the match.",
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[[
-                InlineKeyboardButton(text="GO TO GROUP", url=group_url)
+                InlineKeyboardButton(
+                    text="GO TO GROUP",
+                    url=group_url
+                )
             ]]
         )
     )
 
-    
-try:
-    current = match.get("current", {})
-    striker_id = current.get("striker_id")
+    # Notify group with current batter mention
+    try:
+        current = match.get("current", {})
+        striker_id = current.get("striker_id")
 
-    batter = (
-        _member_any(match, striker_id)[0]
-        if striker_id else None
-    )
+        batter = (
+            _member_any(match, striker_id)[0]
+            if striker_id else None
+        )
 
-    batter_text = (
-        f"🏏 {mention(batter['user_id'], batter['name'])}, "
-        "type 1-6 in group!"
-        if batter else
-        "🏏 Batter, type 1-6 in group!"
-    )
+        batter_text = (
+            f"🏏 {mention(batter['user_id'], batter['name'])}, "
+            "type 1-6 in group!"
+            if batter else
+            "🏏 Batter, type 1-6 in group!"
+        )
 
-    await send_event_media(
-        message,
-        "bowler_sent",
-        caption=(
-            "✅ <b>Bowler sent!</b>\n"
-            f"{batter_text}"
-        ),
-        chat_id=match["chat_id"]
-    )
+        await send_event_media(
+            message,
+            "bowler_sent",
+            caption=(
+                "✅ <b>Bowler sent!</b>\n"
+                f"{batter_text}"
+            ),
+            chat_id=match["chat_id"]
+        )
 
-except Exception as exc:
-    print(f"Bowler sent notification error: {exc}")
+    except Exception as exc:
+        print(
+            f"Bowler sent notification error: {exc}"
+        )
 
 @router.message(
     F.chat.type.in_({"group", "supergroup"}),
