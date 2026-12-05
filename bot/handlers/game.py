@@ -2165,7 +2165,7 @@ async def batter_number_group(message: Message):
 
     match["innings"][inn_index] = inn
 
-        await matches.update_one(
+    await matches.update_one(
         {"_id": match["_id"]},
         {
             "$set": {
@@ -2864,7 +2864,7 @@ async def batter_number_group(message: Message):
 
     match["innings"][inn_index] = inn
 
-        await matches.update_one(
+    await matches.update_one(
         {"_id": match["_id"]},
         {
             "$set": {
