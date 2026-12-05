@@ -18,6 +18,7 @@ from bot.keyboards import (
     toss_team_kb, odd_even_kb
 )
 from bot.services.formatting import mention
+from bot.services.score_live_update import render_live_scorecard
 from bot.services.event_media import send_event_media
 from io import BytesIO
 from pathlib import Path
