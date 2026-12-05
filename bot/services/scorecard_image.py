@@ -397,12 +397,18 @@ def render_scorecard(match: dict, inn: dict) -> bytes:
     return output.getvalue()
 
 
-async def send_over_scorecard(message, match: dict, inn: dict):
+async def send_over_scorecard(message, inn: dict, match: dict):
     try:
         from aiogram.types import BufferedInputFile
         image_bytes = await asyncio.to_thread(render_scorecard, match, inn)
         over_number = int(inn.get("legal_balls", 0) or 0) // 6
-        photo = BufferedInputFile(image_bytes, filename=f"tcr_live_over_{over_number}.png")
-        await message.answer_photo(photo=photo, caption=f"🏏 LIVE SCORECARD — After {over_number}.0 Overs")
+        photo = BufferedInputFile(
+            image_bytes,
+            filename=f"tcr_live_over_{over_number}.png",
+        )
+        await message.answer_photo(
+            photo=photo,
+            caption=f"🏏 END OF OVER {over_number}",
+        )
     except Exception as exc:
         print(f"TCR scorecard image failed: {exc}")
