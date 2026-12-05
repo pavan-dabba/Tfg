@@ -1,4 +1,5 @@
-"""TFG Cricket Rivalry - Dynamic Live Scorecard Renderer."""
+
+"""TFG Cricket Rivalry - LIVE SCORECARD IMAGE"""
 
 from io import BytesIO
 from pathlib import Path
@@ -7,11 +8,13 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw, ImageFont
 
+
 ROOT = Path(__file__).resolve().parents[2]
 
 FONT_BOLD = ROOT / "fonts" / "Roboto-Bold.ttf"
 FONT_REG = ROOT / "fonts" / "Roboto-Regular.ttf"
 
+# SAME END-OF-OVER SCORECARD THEME
 BG = (5, 10, 29)
 PANEL = (8, 17, 43)
 WHITE = (245, 248, 255)
@@ -19,7 +22,7 @@ MUTED = (169, 185, 220)
 BLUE = (0, 155, 255)
 PURPLE = (183, 55, 255)
 YELLOW = (255, 210, 35)
-GREEN = (50, 220, 150)
+GREEN = (50, 220, 120)
 RED = (255, 75, 95)
 
 
@@ -40,7 +43,7 @@ def _text(draw, xy, value, size=20, color=WHITE, bold=False):
     )
 
 
-def _box(draw, xy, outline=BLUE, fill=PANEL, radius=14, width=2):
+def _box(draw, xy, outline=BLUE, fill=PANEL, radius=14, width=3):
     draw.rounded_rectangle(
         xy,
         radius=radius,
@@ -51,13 +54,33 @@ def _box(draw, xy, outline=BLUE, fill=PANEL, radius=14, width=2):
 
 
 def _get(data, *keys, default=None):
+    if not isinstance(data, dict):
+        return default
+
     for key in keys:
-        if isinstance(data, dict) and key in data:
-            return data[key]
+        value = data.get(key)
+        if value is not None:
+            return value
+
     return default
 
 
-def _player_name(player):
+def _team_players(team):
+    if isinstance(team, list):
+        return team
+
+    if not isinstance(team, dict):
+        return []
+
+    return (
+        team.get("members")
+        or team.get("players")
+        or team.get("roster")
+        or []
+    )
+
+
+def _name(player):
     if isinstance(player, dict):
         return str(
             player.get("name")
@@ -66,316 +89,392 @@ def _player_name(player):
             or player.get("user_id")
             or "Player"
         )
+
     return str(player)
 
 
-def _players(team):
-    if isinstance(team, dict):
-        return (
-            team.get("members")
-            or team.get("players")
-            or team.get("roster")
-            or []
-        )
-    return team if isinstance(team, list) else []
+def _uid(player):
+    if not isinstance(player, dict):
+        return str(player)
+
+    return str(
+        player.get("user_id")
+        or player.get("id")
+        or ""
+    )
 
 
-def _overs(innings):
+def _overs(data):
     balls = int(
         _get(
-            innings,
+            data,
             "legal_balls",
             "balls",
             "total_balls",
             default=0
         ) or 0
     )
+
     return f"{balls // 6}.{balls % 6}"
 
 
-def _player_status(player, current, batting=True):
+def _score(innings):
+    runs = int(_get(innings, "runs", "score", default=0) or 0)
+    wickets = int(_get(innings, "wickets", "outs", default=0) or 0)
+
+    return runs, wickets, _overs(innings)
+
+
+def _batting_status(player, current):
     if not isinstance(player, dict):
-        return "PLAYER"
-
-    user_id = player.get("user_id") or player.get("id")
-
-    if batting:
-        if player.get("out"):
-            return "OUT"
-        if user_id == current.get("striker_id"):
-            return "STRIKER"
-        if user_id == current.get("non_striker_id"):
-            return "NON-STRIKER"
-        if player.get("runs") is not None:
-            return "BATTED"
         return "DNB"
 
-    if user_id == current.get("bowler_id"):
-        return "BOWLING"
+    uid = _uid(player)
+
+    if player.get("out") or player.get("is_out"):
+        return "OUT"
+
+    if uid and uid == str(current.get("striker_id", "")):
+        return "STRIKER"
+
+    if uid and uid == str(current.get("non_striker_id", "")):
+        return "NON-STRIKER"
+
+    balls = int(player.get("balls", 0) or 0)
+    runs = player.get("runs")
+
+    if runs is not None or balls > 0:
+        return "BATTED"
+
+    return "DNB"
+
+
+def _bowling_status(player, current):
+    if not isinstance(player, dict):
+        return "WAITING"
+
+    uid = _uid(player)
+
+    if uid and uid == str(current.get("bowler_id", "")):
+        return "CURRENT BOWLER"
+
+    if player.get("overs") or player.get("balls"):
+        return "BOWLED"
+
     return "WAITING"
 
 
-def _draw_team_players(
-    draw,
-    players,
-    x,
-    y,
-    width,
-    current,
-    batting=True
-):
-    row_height = 30
+def _batting_rows(draw, players, x, y, width, current):
+    # TABLE HEADERS
+    _text(draw, (x + 10, y), "BATTER", 15, YELLOW, True)
 
-    for index, player in enumerate(players):
-        py = y + index * row_height
+    columns = [
+        ("R", 330),
+        ("B", 405),
+        ("4s", 475),
+        ("6s", 540),
+        ("SR", 610),
+    ]
 
-        if isinstance(player, dict):
-            name = _player_name(player)
-            status = _player_status(player, current, batting)
+    for label, offset in columns:
+        _text(draw, (x + offset, y), label, 14, WHITE, True)
 
-            if batting:
-                runs = player.get("runs", 0)
-                balls = player.get("balls", 0)
-                detail = f"{runs} ({balls})"
-            else:
-                overs = player.get("overs", 0)
-                wickets = player.get("wickets", 0)
-                runs = player.get("runs_conceded", 0)
-                detail = f"{overs}  {runs}/{wickets}"
-        else:
-            name = _player_name(player)
-            status = "PLAYER"
-            detail = ""
+    y += 34
+    draw.line(
+        (x, y, x + width, y),
+        fill=YELLOW,
+        width=3
+    )
 
-        if status in ("OUT",):
-            status_color = RED
-        elif status in ("STRIKER", "BOWLING"):
-            status_color = YELLOW
-        else:
-            status_color = MUTED
+    y += 12
 
-        _text(draw, (x + 12, py), name[:18], 15, WHITE, True)
-        _text(draw, (x + 12, py + 16), status, 10, status_color)
-        _text(
-            draw,
-            (x + width - 90, py + 5),
-            detail,
-            13,
-            WHITE
+    for player in players:
+        if not isinstance(player, dict):
+            player = {"name": _name(player)}
+
+        name = _name(player)
+        status = _batting_status(player, current)
+
+        runs = int(player.get("runs", 0) or 0)
+        balls = int(player.get("balls", 0) or 0)
+        fours = int(player.get("fours", 0) or 0)
+        sixes = int(player.get("sixes", 0) or 0)
+
+        sr = (runs / balls * 100) if balls else 0
+
+        status_color = (
+            RED if status == "OUT"
+            else YELLOW if status in ("STRIKER", "NON-STRIKER")
+            else MUTED
         )
+
+        _text(draw, (x + 10, y), name[:18], 14, WHITE, True)
+        _text(draw, (x + 10, y + 17), status, 10, status_color)
+
+        _text(draw, (x + 330, y + 3), runs, 14)
+        _text(draw, (x + 405, y + 3), balls, 14)
+        _text(draw, (x + 475, y + 3), fours, 14)
+        _text(draw, (x + 540, y + 3), sixes, 14)
+        _text(draw, (x + 610, y + 3), f"{sr:.1f}", 14)
+
+        y += 38
+
+
+def _bowling_rows(draw, players, x, y, width, current):
+    _text(draw, (x + 10, y), "BOWLER", 15, YELLOW, True)
+
+    columns = [
+        ("O", 330),
+        ("R", 405),
+        ("W", 475),
+        ("ECO", 550),
+    ]
+
+    for label, offset in columns:
+        _text(draw, (x + offset, y), label, 14, WHITE, True)
+
+    y += 34
+    draw.line(
+        (x, y, x + width, y),
+        fill=PURPLE,
+        width=3
+    )
+
+    y += 12
+
+    for player in players:
+        if not isinstance(player, dict):
+            player = {"name": _name(player)}
+
+        name = _name(player)
+        status = _bowling_status(player, current)
+
+        overs = player.get("overs", 0)
+        runs = int(
+            _get(player, "runs_conceded", "runs", default=0) or 0
+        )
+        wickets = int(player.get("wickets", 0) or 0)
+
+        balls = int(player.get("balls", 0) or 0)
+        if not balls:
+            try:
+                overs_text = str(overs)
+                whole, _, fraction = overs_text.partition(".")
+                balls = int(whole) * 6 + int((fraction + "00")[:1] or 0)
+            except Exception:
+                balls = 0
+
+        economy = (runs / (balls / 6)) if balls else 0
+
+        status_color = (
+            YELLOW if status == "CURRENT BOWLER"
+            else MUTED
+        )
+
+        _text(draw, (x + 10, y), name[:18], 14, WHITE, True)
+        _text(draw, (x + 10, y + 17), status, 10, status_color)
+
+        _text(draw, (x + 330, y + 3), overs, 14)
+        _text(draw, (x + 405, y + 3), runs, 14)
+        _text(draw, (x + 475, y + 3), wickets, 14)
+        _text(draw, (x + 550, y + 3), f"{economy:.1f}", 14)
+
+        y += 38
 
 
 def _win_percentages(match, innings):
+    current_innings = int(match.get("current_innings", 1) or 1)
+
+    status = str(match.get("status", "")).lower()
+
     result = (
         match.get("final_result")
         or match.get("result")
         or {}
     )
 
-    if match.get("status") in ("completed", "ended"):
+    if status in ("completed", "ended", "finished"):
         winner = (
             result.get("winner")
             if isinstance(result, dict)
-            else None
+            else result
         )
 
-        team_a = match.get("teams", {}).get("A", {})
-        team_b = match.get("teams", {}).get("B", {})
+        if isinstance(winner, dict):
+            winner = winner.get("side") or winner.get("team")
 
-        winner_id = (
-            winner.get("id")
-            if isinstance(winner, dict)
-            else winner
-        )
-
-        a_id = team_a.get("id") if isinstance(team_a, dict) else None
-        b_id = team_b.get("id") if isinstance(team_b, dict) else None
-
-        if winner_id is not None and winner_id == a_id:
+        if str(winner).upper() in ("A", "TEAM A"):
             return 100, 0
-        if winner_id is not None and winner_id == b_id:
+
+        if str(winner).upper() in ("B", "TEAM B"):
             return 0, 100
 
-    if int(match.get("current_innings", 1) or 1) == 1:
+    if current_innings == 1:
         return 0, 0
 
     target = int(innings.get("target", 0) or 0)
     runs = int(innings.get("runs", 0) or 0)
     wickets = int(innings.get("wickets", 0) or 0)
 
-    total_overs = int(
-        match.get("settings", {}).get("overs", 0) or 0
+    settings = match.get("settings", {}) or {}
+
+    total_overs = int(settings.get("overs", 0) or 0)
+    max_wickets = int(settings.get("wickets", 10) or 10)
+
+    balls = int(
+        _get(innings, "legal_balls", "balls", default=0) or 0
     )
-    balls = int(innings.get("legal_balls", 0) or 0)
 
     remaining_runs = max(target - runs, 0)
     remaining_balls = max(total_overs * 6 - balls, 0)
-    remaining_wickets = max(
-        int(match.get("settings", {}).get("wickets", 10) or 10)
-        - wickets,
-        0
-    )
+    remaining_wickets = max(max_wickets - wickets, 0)
 
     if target and remaining_runs == 0:
         return 0, 100
 
-    if remaining_balls <= 0 or remaining_wickets <= 0:
+    if remaining_balls == 0 or remaining_wickets == 0:
         return 100, 0
 
     required_rate = remaining_runs / max(remaining_balls, 1)
-    wicket_factor = remaining_wickets / 10
+
     chance = 100 / (1 + (required_rate / 1.5) ** 1.5)
+    chance *= remaining_wickets / max(max_wickets, 1)
 
-    chance *= wicket_factor
-    chance = max(1, min(99, round(chance)))
+    team_b_chance = max(1, min(99, round(chance)))
 
-    return 100 - chance, chance
+    return 100 - team_b_chance, team_b_chance
 
 
 def render_live_scorecard(match, innings):
-    teams = match.get("teams", {})
-    team_a = teams.get("A", {})
-    team_b = teams.get("B", {})
+    teams = match.get("teams", {}) or {}
 
-    players_a = _players(team_a)
-    players_b = _players(team_b)
+    team_a = teams.get("A", {}) or {}
+    team_b = teams.get("B", {}) or {}
+
+    players_a = _team_players(team_a)
+    players_b = _team_players(team_b)
 
     current = match.get("current", {}) or {}
 
-    current_innings = int(
-        match.get("current_innings", 1) or 1
-    )
+    current_innings = int(match.get("current_innings", 1) or 1)
 
-    batting_side = innings.get("batting")
-    bowling_side = innings.get("bowling")
-
-    if batting_side not in ("A", "B"):
-        batting_side = "A" if current_innings == 1 else "B"
-
-    if bowling_side not in ("A", "B"):
-        bowling_side = "B" if batting_side == "A" else "A"
+    batting_side = innings.get("batting", "A" if current_innings == 1 else "B")
+    bowling_side = innings.get("bowling", "B" if batting_side == "A" else "A")
 
     batting_players = players_a if batting_side == "A" else players_b
     bowling_players = players_b if batting_side == "A" else players_a
 
-    batting_name = (
-        team_a.get("name", "TEAM A")
-        if batting_side == "A"
-        else team_b.get("name", "TEAM B")
-    )
-    bowling_name = (
-        team_b.get("name", "TEAM B")
-        if batting_side == "A"
-        else team_a.get("name", "TEAM A")
-    )
+    batting_team = team_a if batting_side == "A" else team_b
+    bowling_team = team_b if batting_side == "A" else team_a
 
-    max_rows = max(
-        len(players_a),
-        len(players_b),
-        1
-    )
+    batting_name = batting_team.get("name", f"TEAM {batting_side}")
+    bowling_name = bowling_team.get("name", f"TEAM {bowling_side}")
 
-    row_height = 30
-    height = 330 + max_rows * row_height
+    # Team score summaries: use supplied team score dictionaries if available.
+    team_a_score = match.get("team_a_score") or {}
+    team_b_score = match.get("team_b_score") or {}
 
-    width = 1100
+    if not team_a_score and batting_side == "A":
+        team_a_score = innings
+    if not team_b_score and batting_side == "B":
+        team_b_score = innings
+
+    if not team_a_score and match.get("innings"):
+        team_a_score = match["innings"][0]
+    if not team_b_score and len(match.get("innings", [])) > 1:
+        team_b_score = match["innings"][1]
+
+    a_runs, a_wickets, a_overs = _score(team_a_score)
+    b_runs, b_wickets, b_overs = _score(team_b_score)
+
+    max_rows = max(len(batting_players), len(bowling_players), 1)
+
+    width = 1500
+    height = 900 + max_rows * 38
+
     image = Image.new("RGB", (width, height), BG)
     draw = ImageDraw.Draw(image)
 
     # HEADER
-    _text(draw, (35, 22), "TFG CRICKET RIVALRY", 30, WHITE, True)
-    _text(draw, (35, 62), "LIVE SCORECARD", 19, YELLOW, True)
+    _text(draw, (40, 28), "TFG", 44, YELLOW, True)
+    _text(draw, (165, 35), "CRICKET RIVALRY", 38, WHITE, True)
+
+    _text(draw, (1190, 40), "LIVE SCORECARD", 25, GREEN, True)
 
     now = datetime.now(ZoneInfo("Asia/Kolkata"))
-    date_text = now.strftime("%d %b %Y | %I:%M %p").upper()
+    date_time = now.strftime("%d %b %Y  |  %I:%M %p").upper()
 
-    date_width = draw.textbbox(
-        (0, 0),
-        date_text,
-        font=_font(15, True)
-    )[2]
-
-    _text(
-        draw,
-        (width - date_width - 35, 35),
-        date_text,
-        15,
-        MUTED,
-        True
-    )
+    _text(draw, (1040, 82), date_time, 17, MUTED, True)
 
     # TEAM SCORE PANELS
-    _box(draw, (30, 100, 535, 210), BLUE)
-    _box(draw, (565, 100, 1070, 210), PURPLE)
+    _box(draw, (30, 125, 735, 295), BLUE, PANEL, 28, 6)
+    _box(draw, (765, 125, 1470, 295), PURPLE, PANEL, 28, 6)
 
-    score_a = match.get("team_a_score", {})
-    score_b = match.get("team_b_score", {})
+    _text(draw, (65, 150), f"BATTING  |  {batting_name}", 30, BLUE, True)
+    _text(draw, (65, 210), f"{a_runs}/{a_wickets}" if batting_side == "A" else f"{b_runs}/{b_wickets}", 62, WHITE, True)
 
-    _text(draw, (55, 115), team_a.get("name", "TEAM A"), 20, BLUE, True)
-    _text(
-        draw,
-        (55, 150),
-        f"{score_a.get('runs', 0)}/{score_a.get('wickets', 0)}",
-        34,
-        WHITE,
-        True
-    )
-    _text(draw, (55, 190), f"Overs: {_overs(score_a)}", 14, MUTED)
+    batting_overs = a_overs if batting_side == "A" else b_overs
+    _text(draw, (570, 235), f"{batting_overs} OV", 25, YELLOW, True)
 
-    _text(draw, (590, 115), team_b.get("name", "TEAM B"), 20, PURPLE, True)
-    _text(
-        draw,
-        (590, 150),
-        f"{score_b.get('runs', 0)}/{score_b.get('wickets', 0)}",
-        34,
-        WHITE,
-        True
-    )
-    _text(draw, (590, 190), f"Overs: {_overs(score_b)}", 14, MUTED)
+    _text(draw, (800, 150), f"BOWLING  |  {bowling_name}", 30, PURPLE, True)
+    _text(draw, (800, 210), f"{b_runs}/{b_wickets}" if bowling_side == "B" else f"{a_runs}/{a_wickets}", 62, WHITE, True)
 
-    # BATTING AND BOWLING PLAYER PANELS
-    panel_top = 230
-    panel_bottom = height - 90
+    bowling_overs = b_overs if bowling_side == "B" else a_overs
+    _text(draw, (1300, 235), f"{bowling_overs} OV", 25, YELLOW, True)
 
-    _box(draw, (30, panel_top, 535, panel_bottom), BLUE)
-    _box(draw, (565, panel_top, 1070, panel_bottom), PURPLE)
+    # PLAYER TABLES
+    table_top = 330
+    table_bottom = height - 155
 
-    _text(draw, (50, panel_top + 12), f"BATTING - {batting_name}", 18, YELLOW, True)
-    _text(draw, (585, panel_top + 12), f"BOWLING - {bowling_name}", 18, YELLOW, True)
+    _box(draw, (30, table_top, 735, table_bottom), YELLOW, PANEL, 24, 5)
+    _box(draw, (765, table_top, 1470, table_bottom), PURPLE, PANEL, 24, 5)
 
-    _draw_team_players(
+    _batting_rows(
         draw,
         batting_players,
         45,
-        panel_top + 48,
-        475,
-        current,
-        True
+        table_top + 20,
+        665,
+        current
     )
 
-    _draw_team_players(
+    _bowling_rows(
         draw,
         bowling_players,
-        580,
-        panel_top + 48,
-        475,
-        current,
-        False
+        780,
+        table_top + 20,
+        665,
+        current
     )
 
-    # WIN PERCENTAGE
+    # ONLY TWO WIN PERCENTAGE BOXES
     percent_a, percent_b = _win_percentages(match, innings)
 
-    bottom_y = height - 75
+    bottom = height - 125
 
-    _box(draw, (30, bottom_y, 535, height - 20), BLUE)
-    _box(draw, (565, bottom_y, 1070, height - 20), PURPLE)
+    _box(
+        draw,
+        (30, bottom, 735, height - 25),
+        BLUE,
+        PANEL,
+        22,
+        5
+    )
 
-    _text(draw, (55, bottom_y + 10), "TEAM A WIN CHANCE", 14, MUTED, True)
-    _text(draw, (430, bottom_y + 5), f"{percent_a:02d}%", 28, YELLOW, True)
+    _box(
+        draw,
+        (765, bottom, 1470, height - 25),
+        PURPLE,
+        PANEL,
+        22,
+        5
+    )
 
-    _text(draw, (590, bottom_y + 10), "TEAM B WIN CHANCE", 14, MUTED, True)
-    _text(draw, (965, bottom_y + 5), f"{percent_b:02d}%", 28, YELLOW, True)
+    _text(draw, (65, bottom + 25), "TEAM A", 26, BLUE, True)
+    _text(draw, (570, bottom + 15), f"{percent_a:02d}%", 42, YELLOW, True)
+
+    _text(draw, (800, bottom + 25), "TEAM B", 26, PURPLE, True)
+    _text(draw, (1300, bottom + 15), f"{percent_b:02d}%", 42, YELLOW, True)
 
     output = BytesIO()
     image.save(output, format="PNG")
