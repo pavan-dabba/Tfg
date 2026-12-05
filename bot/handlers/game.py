@@ -3572,6 +3572,20 @@ def _over_summary(inn, match):
 
     return "\n".join(lines)
 
+async def _send_over_scorecard(message, inn, match):
+    image = render_scorecard(match, inn)
+
+    await message.answer_photo(
+        BufferedInputFile(
+            image.getvalue(),
+            filename=image.name
+        ),
+        caption=(
+            f"📊 <b>END OF OVER "
+            f"{inn.get('legal_balls', 0) // 6}</b>"
+        )
+    )
+
 @router.callback_query(F.data.startswith("bringback:"))
 async def bring_back(callback: CallbackQuery):
     _, match_id, user_id = callback.data.split(":")
