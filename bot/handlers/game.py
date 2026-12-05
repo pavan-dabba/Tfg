@@ -1452,6 +1452,8 @@ async def batter_number_group(message: Message):
         await message.answer(
             _over_summary(inn, match)
         )
+        
+        await send_over_scorecard(message, inn, match)
 
     match["innings"][inn_index] = inn
 
@@ -2090,6 +2092,8 @@ async def batter_number_group(message: Message):
         await message.answer(
             _over_summary(inn, match)
         )
+        
+        await send_over_scorecard(message, inn, match)
 
     match["innings"][inn_index] = inn
 
@@ -2738,6 +2742,8 @@ async def batter_number_group(message: Message):
         await message.answer(
             _over_summary(inn, match)
         )
+        
+        await send_over_scorecard(message, inn, match)
 
     match["innings"][inn_index] = inn
 
