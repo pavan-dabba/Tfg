@@ -1049,18 +1049,35 @@ async def bowler_number_dm(message: Message):
         )
     )
 
-    try:
-        await send_event_media(
-    message,
-    "bowler_sent",
-    caption=(
-        "✅ <b>Bowler sent!</b>\n"
+    
+try:
+    current = match.get("current", {})
+    striker_id = current.get("striker_id")
+
+    batter = (
+        _member_any(match, striker_id)[0]
+        if striker_id else None
+    )
+
+    batter_text = (
+        f"🏏 {mention(batter['user_id'], batter['name'])}, "
+        "type 1-6 in group!"
+        if batter else
         "🏏 Batter, type 1-6 in group!"
-    ),
-    chat_id=match["chat_id"]
-)
-    except Exception:
-        pass
+    )
+
+    await send_event_media(
+        message,
+        "bowler_sent",
+        caption=(
+            "✅ <b>Bowler sent!</b>\n"
+            f"{batter_text}"
+        ),
+        chat_id=match["chat_id"]
+    )
+
+except Exception as exc:
+    print(f"Bowler sent notification error: {exc}")
 
 @router.message(
     F.chat.type.in_({"group", "supergroup"}),
