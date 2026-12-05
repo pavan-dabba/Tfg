@@ -1,50 +1,46 @@
 """
-TCR Premium Live Scorecard Image Generator
-Matches the exact design from the provided screenshot.
+TCR Live Scorecard Image Generator
+Clean modern design matching the provided screenshot.
 """
 
 from __future__ import annotations
 
 import asyncio
-import math
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFont
 
 # ---------------------------------------------------------------------------
-# Canvas & Theme
+# Theme
 # ---------------------------------------------------------------------------
 
-WIDTH = 1600
-BG = (6, 8, 18)
-PANEL_DARK = (12, 16, 28)
-PANEL = (18, 24, 40)
-PANEL_ALT = (24, 32, 52)
+WIDTH = 1100
+BG = (8, 12, 28)
+PANEL = (14, 20, 40)
+PANEL_ALT = (20, 28, 52)
 WHITE = (245, 248, 255)
-MUTED = (150, 165, 190)
-GRID = (45, 58, 82)
-RED = (255, 45, 70)
-RED_DARK = (180, 20, 40)
-BLUE = (0, 150, 255)
-BLUE_DARK = (0, 90, 180)
-YELLOW = (255, 210, 40)
-GREEN = (40, 220, 120)
-PURPLE = (160, 70, 255)
+MUTED = (140, 155, 185)
+GRID = (40, 55, 85)
+BLUE = (0, 160, 255)
+BLUE_GLOW = (0, 120, 220)
+PINK = (255, 60, 160)
+PINK_GLOW = (200, 40, 130)
+YELLOW = (255, 210, 50)
+GREEN = (50, 220, 140)
+RED = (255, 55, 80)
 CYAN = (0, 220, 255)
-ORANGE = (255, 140, 40)
+PURPLE = (160, 80, 255)
 
 FONT_REGULAR = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
-    "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
 ]
 FONT_BOLD = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
-    "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
 ]
 
 
@@ -56,518 +52,386 @@ def _font(size: int, bold: bool = False):
     return ImageFont.load_default()
 
 
-def _text(draw, xy, value, size=22, fill=WHITE, bold=False, anchor=None):
+def _text(draw, xy, value, size=20, fill=WHITE, bold=False, anchor=None):
     draw.text(xy, str(value), font=_font(size, bold), fill=fill, anchor=anchor)
 
 
-def _fit_font(draw, value, max_width, size=22, minimum=12, bold=False):
-    value = str(value)
-    for current in range(int(size), int(minimum) - 1, -1):
-        candidate = _font(current, bold)
-        bbox = draw.textbbox((0, 0), value, font=candidate)
-        if bbox[2] - bbox[0] <= max_width:
-            return candidate
-    return _font(minimum, bold)
-
-
-def _fit_text(draw, xy, value, max_width, size=22, minimum=12,
+def _fit_text(draw, xy, value, max_width, size=20, minimum=11,
               fill=WHITE, bold=False, anchor=None):
-    draw.text(
-        xy, str(value),
-        font=_fit_font(draw, value, max_width, size, minimum, bold),
-        fill=fill, anchor=anchor,
-    )
+    value = str(value)
+    for s in range(int(size), int(minimum) - 1, -1):
+        f = _font(s, bold)
+        bbox = draw.textbbox((0, 0), value, font=f)
+        if bbox[2] - bbox[0] <= max_width:
+            draw.text(xy, value, font=f, fill=fill, anchor=anchor)
+            return
+    draw.text(xy, value, font=_font(minimum, bold), fill=fill, anchor=anchor)
 
 
-def _rounded(draw, xy, fill, outline=None, radius=18, width=2):
+def _rounded(draw, xy, fill=None, outline=None, radius=16, width=2):
     draw.rounded_rectangle(xy, radius=radius, fill=fill, outline=outline, width=width)
 
 
-def _gradient_rect(img, xy, color1, color2, vertical=True):
-    """Simple vertical/horizontal gradient fill."""
-    x1, y1, x2, y2 = xy
-    w, h = x2 - x1, y2 - y1
-    if w <= 0 or h <= 0:
-        return
-    gradient = Image.new("RGB", (w, h), color1)
-    draw = ImageDraw.Draw(gradient)
-    steps = h if vertical else w
-    for i in range(steps):
-        ratio = i / max(1, steps - 1)
-        r = int(color1[0] + (color2[0] - color1[0]) * ratio)
-        g = int(color1[1] + (color2[1] - color1[1]) * ratio)
-        b = int(color1[2] + (color2[2] - color1[2]) * ratio)
-        if vertical:
-            draw.line([(0, i), (w, i)], fill=(r, g, b))
-        else:
-            draw.line([(i, 0), (i, h)], fill=(r, g, b))
-    img.paste(gradient, (x1, y1))
+def _overs(legal_balls: int) -> str:
+    b = max(0, int(legal_balls or 0))
+    return f"{b // 6}.{b % 6}"
 
 
-def _overs(legal_balls):
-    balls = max(0, int(legal_balls or 0))
-    return f"{balls // 6}.{balls % 6}"
-
-
-def _rate(runs, balls):
+def _rate(runs, balls) -> float:
     balls = int(balls or 0)
     return (int(runs or 0) * 6.0 / balls) if balls else 0.0
 
 
-def _extras(inn):
-    return inn.get("extras", {}) or {}
+def _extras_total(inn) -> int:
+    return sum(int(v or 0) for v in (inn.get("extras") or {}).values())
 
 
-def _extras_total(inn):
-    return sum(int(v or 0) for v in _extras(inn).values())
-
-
-def _team_name(match, side):
-    return (match.get("teams", {}).get(side, {}) or {}).get("name") or f"TEAM {side}"
+def _team_name(match, side) -> str:
+    return (match.get("teams", {}).get(side, {}) or {}).get("name") or f"Team {side}"
 
 
 def _roster(match, side):
     return (match.get("teams", {}).get(side, {}) or {}).get("members", []) or []
 
 
-def _team_innings(match, side):
-    for item in reversed(match.get("innings", []) or []):
-        if item.get("batting") == side:
-            return item
-    return None
+# ---------------------------------------------------------------------------
+# Data helpers
+# ---------------------------------------------------------------------------
+
+def _current_batters(match, inn):
+    """Return ordered list of batters to show (striker, non-striker, recent outs)."""
+    current = match.get("current", {}) or {}
+    striker_id = current.get("striker_id")
+    non_striker_id = current.get("non_striker_id")
+    batters = inn.get("batters", {}) or {}
+
+    rows = []
+    seen = set()
+
+    def add(uid, role=None, badge=None):
+        if uid is None:
+            return
+        key = str(uid)
+        if key in seen:
+            return
+        seen.add(key)
+        stats = batters.get(key) or batters.get(str(uid)) or {}
+        name = stats.get("name") or "Player"
+        rows.append({
+            "user_id": uid,
+            "name": name,
+            "runs": int(stats.get("runs", 0) or 0),
+            "balls": int(stats.get("balls", 0) or 0),
+            "fours": int(stats.get("fours", 0) or 0),
+            "sixes": int(stats.get("sixes", 0) or 0),
+            "out": bool(stats.get("out", False)),
+            "role": role,
+            "badge": badge,
+        })
+
+    # Non-striker first, then striker (as in screenshot)
+    add(non_striker_id, role="NON-STRIKER")
+    add(striker_id, role="STRIKER", badge="TOP")
+
+    # Recent outs (most recent first, limit)
+    outs = []
+    for uid, stats in batters.items():
+        if stats.get("out") and str(uid) not in seen:
+            outs.append((uid, stats))
+    outs.sort(key=lambda x: int(x[1].get("balls", 0) or 0), reverse=True)
+    for uid, stats in outs[:3]:
+        add(uid, role="OUT")
+
+    return rows
+
+
+def _current_bowlers(match, inn):
+    current = match.get("current", {}) or {}
+    bowler_id = current.get("bowler_id")
+    bowlers = inn.get("bowlers", {}) or {}
+
+    rows = []
+    seen = set()
+
+    def add(uid, role=None, badge=None):
+        if uid is None:
+            return
+        key = str(uid)
+        if key in seen:
+            return
+        seen.add(key)
+        stats = bowlers.get(key) or bowlers.get(str(uid)) or {}
+        name = stats.get("name") or "Bowler"
+        balls = int(stats.get("legal_balls", 0) or 0)
+        runs = int(stats.get("runs", 0) or 0)
+        wickets = int(stats.get("wickets", 0) or 0)
+        rows.append({
+            "user_id": uid,
+            "name": name,
+            "overs": _overs(balls),
+            "runs": runs,
+            "wickets": wickets,
+            "economy": f"{(runs * 6.0 / balls):.1f}" if balls else "—",
+            "role": role,
+            "badge": badge,
+        })
+
+    add(bowler_id, role="BOWLING", badge="BEST")
+
+    # Other bowlers who have bowled
+    others = []
+    for uid, stats in bowlers.items():
+        if str(uid) not in seen and int(stats.get("legal_balls", 0) or 0) > 0:
+            others.append((uid, stats))
+    others.sort(key=lambda x: int(x[1].get("legal_balls", 0) or 0), reverse=True)
+    for uid, stats in others[:4]:
+        add(uid)
+
+    return rows
 
 
 # ---------------------------------------------------------------------------
-# Win estimate
+# Drawing
 # ---------------------------------------------------------------------------
 
-def _estimate_win(match, inn):
-    if int(inn.get("number", 1) or 1) != 2 or inn.get("target") is None:
-        return 50, 50
+def _draw_header(draw, width, over_text, date_label):
+    # Logo circle
+    cx, cy, r = 55, 48, 32
+    draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=BLUE, width=3)
+    draw.ellipse((cx - r + 6, cy - r + 6, cx + r - 6, cy + r - 6), fill=(20, 30, 60))
+    _text(draw, (cx, cy - 6), "TCR", 14, WHITE, True, anchor="mm")
+    _text(draw, (cx, cy + 12), "BOT", 11, YELLOW, True, anchor="mm")
 
-    target = int(inn.get("target", 0) or 0)
+    # Title
+    _text(draw, (105, 22), "LIVE SCORECARD", 32, WHITE, True)
+    _text(draw, (105, 62), over_text, 16, MUTED, True)
+
+    # Date top right
+    _text(draw, (width - 30, 28), date_label, 15, MUTED, True, anchor="ra")
+
+
+def _draw_top_cards(draw, match, inn, batting_side, bowling_side):
+    left_x, right_x = 30, 560
+    card_w, card_h = 500, 130
+    y = 105
+
+    # --- BATTING card (blue) ---
+    _rounded(draw, (left_x, y, left_x + card_w, y + card_h), PANEL, BLUE, 18, 3)
+
+    # Batting badge
+    _rounded(draw, (left_x + 18, y + 14, left_x + 110, y + 42), (20, 50, 100), BLUE, 12, 1)
+    _text(draw, (left_x + 64, y + 28), "BATTING", 13, BLUE, True, anchor="mm")
+
+    team_a = _team_name(match, batting_side)
+    _text(draw, (left_x + 18, y + 52), team_a, 22, WHITE, True)
+
     runs = int(inn.get("runs", 0) or 0)
+    wickets = int(inn.get("wickets", 0) or 0)
     balls = int(inn.get("legal_balls", 0) or 0)
     overs_limit = int(match.get("settings", {}).get("overs", 20) or 20)
-    balls_left = max(0, overs_limit * 6 - balls)
-    runs_needed = max(0, target - runs)
+    extras = _extras_total(inn)
 
-    batting_side = inn.get("batting", "A")
-    configured_wickets = match.get("settings", {}).get("wickets", 10)
-    if configured_wickets == "auto":
-        max_wickets = max(1, len(_roster(match, batting_side)) - 1)
+    _text(draw, (left_x + 18, y + 82), f"{runs}/{wickets}", 36, WHITE, True)
+    _text(draw, (left_x + 200, y + 95), f"{_overs(balls)}/{overs_limit} ov  •  EXT {extras}", 16, MUTED, True)
+
+    # --- BOWLING card (pink) ---
+    _rounded(draw, (right_x, y, right_x + card_w, y + card_h), PANEL, PINK, 18, 3)
+
+    _rounded(draw, (right_x + 18, y + 14, right_x + 115, y + 42), (80, 25, 60), PINK, 12, 1)
+    _text(draw, (right_x + 66, y + 28), "BOWLING", 13, PINK, True, anchor="mm")
+
+    team_b = _team_name(match, bowling_side)
+    _text(draw, (right_x + 18, y + 52), team_b, 22, WHITE, True)
+
+    # For bowling team we show their previous innings if available, else 0/0
+    prev = None
+    for item in reversed(match.get("innings", []) or []):
+        if item.get("batting") == bowling_side and item is not inn:
+            prev = item
+            break
+
+    if prev:
+        pr, pw = int(prev.get("runs", 0) or 0), int(prev.get("wickets", 0) or 0)
+        pe = _extras_total(prev)
+        _text(draw, (right_x + 18, y + 82), f"{pr}/{pw}", 36, WHITE, True)
+        _text(draw, (right_x + card_w - 24, y + 95), f"EXT {pe}", 16, MUTED, True, anchor="ra")
     else:
-        max_wickets = max(1, int(configured_wickets or 10))
-
-    wickets_left = max(0, max_wickets - int(inn.get("wickets", 0) or 0))
-
-    if runs_needed <= 0:
-        batting_pct = 99
-    elif balls_left <= 0 or wickets_left <= 0:
-        batting_pct = 1
-    else:
-        required_rate = runs_needed * 6.0 / balls_left
-        current_rate = _rate(runs, balls)
-        wicket_factor = wickets_left / max_wickets
-        rate_factor = current_rate / max(required_rate, 0.5)
-        strength = (rate_factor - 1.0) * 1.15 + (wicket_factor - 0.5) * 1.1
-        batting_pct = int(round(100 / (1 + math.exp(-max(-8, min(8, strength))))))
-        batting_pct = max(2, min(98, batting_pct))
-
-    bowling_pct = 100 - batting_pct
-    return (batting_pct, bowling_pct) if batting_side == "A" else (bowling_pct, batting_pct)
+        _text(draw, (right_x + 18, y + 82), "0/0", 36, WHITE, True)
+        _text(draw, (right_x + card_w - 24, y + 95), "EXT 0", 16, MUTED, True, anchor="ra")
 
 
-# ---------------------------------------------------------------------------
-# Player rows
-# ---------------------------------------------------------------------------
+def _draw_live_bar(draw, match, inn, batting_side, y):
+    runs = int(inn.get("runs", 0) or 0)
+    wickets = int(inn.get("wickets", 0) or 0)
+    balls = int(inn.get("legal_balls", 0) or 0)
 
-def _batting_rows(match, inn, max_show=8):
-    side = inn.get("batting", "A")
-    stats = inn.get("batters", {}) or {}
-    rows = []
-    members = _roster(match, side)
-
-    for index, member in enumerate(members[:max_show], 1):
-        uid = str(member.get("user_id", ""))
-        item = stats.get(uid) or stats.get(str(member.get("user_id")))
-        name = (item or {}).get("name") or member.get("name", "Player")
-
-        if item is None:
-            rows.append((index, name, "0 (0)", "0 / 0", "-", "DNB", MUTED))
-            continue
-
-        runs = int(item.get("runs", 0) or 0)
-        balls = int(item.get("balls", 0) or 0)
-        fours = int(item.get("fours", 0) or 0)
-        sixes = int(item.get("sixes", 0) or 0)
-        sr = runs * 100.0 / balls if balls else 0.0
-        out = bool(item.get("out", False))
-
-        if out:
-            status, color = "OUT", RED
-        elif balls > 0 or runs > 0:
-            status, color = "NOT OUT", GREEN
-        else:
-            status, color = "DNB", MUTED
-
-        rows.append((
-            index, name,
-            f"{runs} ({balls})",
-            f"{fours} / {sixes}",
-            f"{sr:.2f}" if balls else "-",
-            status, color,
-        ))
-
-    remaining = max(0, len(members) - max_show)
-    return rows, remaining
-
-
-def _bowling_rows(match, inn, max_show=7):
-    side = inn.get("bowling", "B" if inn.get("batting") == "A" else "A")
-    stats = inn.get("bowlers", {}) or {}
-    rows = []
-    members = _roster(match, side)
-
-    for index, member in enumerate(members[:max_show], 1):
-        uid = str(member.get("user_id", ""))
-        item = stats.get(uid) or stats.get(str(member.get("user_id")))
-        name = (item or {}).get("name") or member.get("name", "Bowler")
-
-        if item is None:
-            rows.append((index, name, "—", "—", MUTED))
-            continue
-
-        balls = int(item.get("legal_balls", 0) or 0)
-        runs = int(item.get("runs", 0) or 0)
-        wickets = int(item.get("wickets", 0) or 0)
-        economy = runs * 6.0 / balls if balls else 0.0
-        figures = f"{_overs(balls)} - {runs} - {wickets}"
-        rows.append((
-            index, name, figures,
-            f"{economy:.2f}" if balls else "—",
-            WHITE,
-        ))
-
-    remaining = max(0, len(members) - max_show)
-    return rows, remaining
-
-
-# ---------------------------------------------------------------------------
-# Drawing helpers
-# ---------------------------------------------------------------------------
-
-def _draw_header(img, draw, width):
-    # Top dark bar
-    draw.rectangle((0, 0, width, 110), fill=(8, 10, 22))
-
-    # TCR BOT logo area (left)
-    # Red glow circle for ball
-    draw.ellipse((28, 18, 78, 68), fill=(180, 30, 40))
-    draw.ellipse((33, 23, 73, 63), fill=(255, 50, 60))
-    # Simple cricket ball lines
-    draw.arc((38, 28, 68, 58), 200, 340, fill=WHITE, width=2)
-    draw.arc((38, 28, 68, 58), 20, 160, fill=WHITE, width=2)
-
-    _text(draw, (90, 18), "TCR", 42, WHITE, True)
-    _text(draw, (90, 58), "BOT", 22, YELLOW, True)
-
-    # Telugu subtitle under logo (approximate)
-    _text(draw, (28, 78), "తెలుగు క్రికెట్ రైవల్రీ", 14, MUTED)
-
-    # Main title
-    _text(draw, (320, 22), "TELUGU CRICKET", 36, WHITE, True)
-    _text(draw, (620, 22), "RIVALRY", 36, YELLOW, True)
-    _text(draw, (420, 68), "L I V E   S C O R E C A R D", 16, MUTED, True)
+    # Full width bar
+    _rounded(draw, (30, y, WIDTH - 30, y + 58), (18, 28, 55), BLUE, 12, 1)
 
     # LIVE badge
-    _rounded(draw, (1380, 22, 1550, 62), (160, 20, 40), RED, 20, 2)
-    _text(draw, (1465, 42), "● LIVE", 20, WHITE, True, anchor="mm")
+    draw.rectangle((30, y, 42, y + 58), fill=BLUE)
+    _text(draw, (55, y + 8), "LIVE", 12, BLUE, True)
+    _text(draw, (55, y + 28), _team_name(match, batting_side), 22, WHITE, True)
 
-    # Date
-    try:
-        now = datetime.now(ZoneInfo("Asia/Kolkata"))
-        date_label = now.strftime("%d %b %Y  |  %I:%M %p IST")
-    except Exception:
-        date_label = datetime.now().strftime("%d %b %Y")
-    _text(draw, (1390, 78), date_label, 13, MUTED, True)
-
-    # Separator line
-    draw.line((30, 108, width - 30, 108), fill=GRID, width=2)
+    # Score right
+    _text(draw, (WIDTH - 50, y + 29), f"{runs}/{wickets}  ({_overs(balls)} ov)", 26, WHITE, True, anchor="rm")
 
 
-def _draw_score_card(draw, x, y, w, h, side, team_name, innings, accent, target=None, is_chasing=False):
-    # Outer glow border
-    _rounded(draw, (x - 2, y - 2, x + w + 2, y + h + 2), None, accent, 20, 3)
-    _rounded(draw, (x, y, x + w, y + h), PANEL_DARK, accent, 18, 2)
+def _draw_batting_section(draw, match, inn, batting_side, y):
+    batters = _current_batters(match, inn)
 
-    # Header bar with team name
-    header_h = 48
-    _rounded(draw, (x + 4, y + 4, x + w - 4, y + header_h), accent, radius=14, width=0)
-    # Shield icon
-    shield_x = x + 18
-    draw.polygon([
-        (shield_x, y + 12),
-        (shield_x + 22, y + 12),
-        (shield_x + 22, y + 32),
-        (shield_x + 11, y + 40),
-        (shield_x, y + 32),
-    ], fill=WHITE)
-    _text(draw, (shield_x + 11, y + 24), side, 14, accent, True, anchor="mm")
+    # Section header
+    _text(draw, (40, y + 8), f"BATTING  •  {_team_name(match, batting_side)}", 14, MUTED, True)
 
-    _text(draw, (x + 52, y + 14), team_name.upper(), 22, WHITE, True)
+    # Column headers
+    headers = ["", "", "R", "B", "4s", "6s", "SR"]
+    col_x = [40, 280, 620, 700, 780, 860, 940]
+    for i, h in enumerate(headers):
+        if h:
+            _text(draw, (col_x[i], y + 32), h, 13, MUTED, True)
 
-    if innings is None:
-        _text(draw, (x + 30, y + 100), "YET TO BAT", 36, MUTED, True)
-        if target is not None:
-            _text(draw, (x + 30, y + 160), f"TARGET  {target}", 22, YELLOW, True)
-        return
+    row_h = 44
+    start_y = y + 52
 
-    runs = int(innings.get("runs", 0) or 0)
-    wickets = int(innings.get("wickets", 0) or 0)
-    balls = int(innings.get("legal_balls", 0) or 0)
-    extras = _extras_total(innings)
+    for idx, b in enumerate(batters):
+        ry = start_y + idx * row_h
 
-    # Big score
-    _text(draw, (x + 28, y + 70), f"{runs}/{wickets}", 72, WHITE, True)
+        # Alternating / highlight background
+        if b.get("role") == "STRIKER":
+            draw.rectangle((30, ry, WIDTH - 30, ry + row_h), fill=(25, 18, 45))
+            # Pink left accent
+            draw.rectangle((30, ry, 36, ry + row_h), fill=PINK)
+        elif b.get("role") == "NON-STRIKER":
+            draw.rectangle((30, ry, WIDTH - 30, ry + row_h), fill=(18, 28, 55))
+            draw.rectangle((30, ry, 36, ry + row_h), fill=BLUE)
+        else:
+            if idx % 2 == 0:
+                draw.rectangle((30, ry, WIDTH - 30, ry + row_h), fill=(16, 22, 42))
 
-    # Overs + Extras
-    _text(draw, (x + 28, y + 155), f"{_overs(balls)} OVERS", 18, MUTED, True)
-    _text(draw, (x + w - 28, y + 155), f"EXTRAS: {extras}", 18, YELLOW, True, anchor="ra")
+        # Name
+        name_color = WHITE
+        if b.get("role") == "STRIKER":
+            name_color = PINK
+        _fit_text(draw, (48, ry + 12), b["name"], 220, 18, 13, fill=name_color, bold=True)
 
-    # Bottom metric boxes
-    box_y = y + h - 58
-    box_h = 46
-    gap = 8
-    box_w = (w - 24 - 2 * gap) // 3
+        # Role / badge
+        if b.get("role") == "NON-STRIKER":
+            _text(draw, (300, ry + 14), "NON-STRIKER", 13, BLUE, True)
+        elif b.get("role") == "STRIKER":
+            if b.get("badge"):
+                _text(draw, (280, ry + 14), "★ TOP", 13, YELLOW, True)
+            _text(draw, (360, ry + 14), "STRIKER", 13, PINK, True)
+        elif b.get("role") == "OUT":
+            _text(draw, (300, ry + 14), "OUT", 13, RED, True)
 
-    metrics = [("CRR", f"{_rate(runs, balls):.2f}")]
+        # Stats
+        sr = int(b["runs"] * 100 / b["balls"]) if b["balls"] else 0
+        _text(draw, (col_x[2], ry + 12), str(b["runs"]), 18, WHITE, True)
+        _text(draw, (col_x[3], ry + 12), str(b["balls"]), 18, MUTED, True)
+        _text(draw, (col_x[4], ry + 12), str(b["fours"]), 18, MUTED, True)
+        _text(draw, (col_x[5], ry + 12), str(b["sixes"]), 18, MUTED, True)
+        _text(draw, (col_x[6], ry + 12), str(sr), 18, WHITE, True)
 
-    if target is not None and is_chasing:
-        overs_limit = int(innings.get("overs_limit", 20) or 20)
-        balls_left = max(0, overs_limit * 6 - balls)
-        needed = max(0, int(target) - runs)
-        rrr = needed * 6.0 / balls_left if balls_left else 0.0
-        metrics.append(("REQ. RUN RATE", f"{rrr:.2f}"))
-        metrics.append(("TARGET", str(target)))
-    elif target is not None:
-        metrics.append(("REQ. RUN RATE", "-"))
-        metrics.append(("TARGET", str(target)))
-    else:
-        metrics.append(("WICKETS", str(wickets)))
-        metrics.append(("BALLS", str(balls)))
-
-    for i, (label, value) in enumerate(metrics):
-        bx = x + 12 + i * (box_w + gap)
-        _rounded(draw, (bx, box_y, bx + box_w, box_y + box_h), PANEL_ALT, radius=10, width=0)
-        _text(draw, (bx + box_w // 2, box_y + 6), label, 11, MUTED, True, anchor="mt")
-        value_color = YELLOW if i == 2 or "RATE" in label else WHITE
-        _fit_text(draw, (bx + box_w // 2, box_y + 24), value, box_w - 10, 20, 14,
-                  fill=value_color, bold=True, anchor="mt")
+    return start_y + len(batters) * row_h + 10
 
 
-def _draw_table(draw, x, y, w, h, title, headers, rows, remaining_text, accent, is_bowling=False):
-    _rounded(draw, (x, y, x + w, y + h), PANEL_DARK, accent, 16, 2)
+def _draw_bowling_section(draw, match, inn, bowling_side, y):
+    bowlers = _current_bowlers(match, inn)
 
-    # Title bar
-    title_h = 42
-    _rounded(draw, (x + 3, y + 3, x + w - 3, y + title_h), accent, radius=12, width=0)
-    icon = "🏏" if not is_bowling else "⚾"
-    _text(draw, (x + 18, y + 10), f"{title}", 18, WHITE, True)
+    # Section header
+    _text(draw, (40, y + 8), f"BOWLING  •  {_team_name(match, bowling_side)}", 14, MUTED, True)
 
-    # Header row
-    header_y = y + title_h + 6
-    header_h = 32
-    col_weights = [50, 280, 140, 120, 110, 130] if not is_bowling else [50, 320, 200, 140]
-    total_w = sum(col_weights)
-    scale = (w - 24) / total_w
-    widths = [int(c * scale) for c in col_weights]
-    widths[-1] = (w - 24) - sum(widths[:-1])
+    # Column headers
+    col_x = [40, 280, 620, 720, 820, 920]
+    headers = ["", "", "O", "R", "W", "ECO"]
+    for i, h in enumerate(headers):
+        if h:
+            _text(draw, (col_x[i], y + 32), h, 13, MUTED, True)
 
-    starts = [x + 12]
-    for ww in widths[:-1]:
-        starts.append(starts[-1] + ww)
+    row_h = 44
+    start_y = y + 52
 
-    for i, label in enumerate(headers):
-        _text(draw, (starts[i] + 6, header_y + 6), label, 13, MUTED, True)
+    for idx, b in enumerate(bowlers):
+        ry = start_y + idx * row_h
 
-    # Rows
-    row_h = 36
-    for idx, row in enumerate(rows):
-        ry = header_y + header_h + idx * row_h
-        if idx % 2 == 0:
-            draw.rectangle((x + 8, ry, x + w - 8, ry + row_h), fill=(14, 18, 32))
+        if b.get("role") == "BOWLING":
+            draw.rectangle((30, ry, WIDTH - 30, ry + row_h), fill=(30, 15, 40))
+            draw.rectangle((30, ry, 36, ry + row_h), fill=PINK)
+        else:
+            if idx % 2 == 0:
+                draw.rectangle((30, ry, WIDTH - 30, ry + row_h), fill=(16, 22, 42))
 
-        for col, value in enumerate(row[:-1] if not is_bowling else row[:-1]):
-            color = WHITE
-            if not is_bowling:
-                if col == 5:  # STATUS
-                    color = row[-1]
-                elif col == 0:
-                    color = YELLOW
-            else:
-                if col == 0:
-                    color = YELLOW
+        # Name
+        name_color = PINK if b.get("role") == "BOWLING" else WHITE
+        _fit_text(draw, (48, ry + 12), b["name"], 220, 18, 13, fill=name_color, bold=True)
 
-            size = 16 if col == 1 else 15
-            _fit_text(draw, (starts[col] + 6, ry + 8), value, widths[col] - 12,
-                      size, 11, fill=color, bold=(col in (0, 1) or (not is_bowling and col == 5)))
+        # Role / badge
+        if b.get("role") == "BOWLING":
+            if b.get("badge"):
+                _text(draw, (280, ry + 14), "★ BEST", 13, YELLOW, True)
+            _text(draw, (360, ry + 14), "BOWLING", 13, PINK, True)
 
-    # Remaining players note
-    if remaining_text:
-        note_y = y + h - 28
-        _text(draw, (x + w // 2, note_y), remaining_text, 13, MUTED, True, anchor="mt")
+        # Stats
+        _text(draw, (col_x[2], ry + 12), b["overs"], 18, WHITE, True)
+        _text(draw, (col_x[3], ry + 12), str(b["runs"]), 18, MUTED, True)
+
+        wicket_color = RED if b["wickets"] > 0 else MUTED
+        _text(draw, (col_x[4], ry + 12), str(b["wickets"]), 18, wicket_color, True)
+        _text(draw, (col_x[5], ry + 12), b["economy"], 18, WHITE, True)
+
+    return start_y + len(bowlers) * row_h + 10
 
 
-def _draw_bottom_cards(draw, x, y, w, inn, match):
-    card_h = 140
-    gap = 14
-    widths = [int(w * 0.28), int(w * 0.22), int(w * 0.20), int(w * 0.30)]
-    widths[-1] = w - sum(widths[:-1]) - gap * 3
-
-    titles = ["FALL OF WICKETS", "PARTNERSHIP", "EXTRAS", "WIN PREDICTION"]
-    accents = [PURPLE, (80, 160, 255), YELLOW, (180, 60, 255)]
-    icons = ["iii", "🤝", "+", "📊"]
-
-    xs = [x]
-    for i in range(3):
-        xs.append(xs[-1] + widths[i] + gap)
-
-    for i in range(4):
-        _rounded(draw, (xs[i], y, xs[i] + widths[i], y + card_h), PANEL_DARK, accents[i], 14, 2)
-        # Title
-        _rounded(draw, (xs[i] + 3, y + 3, xs[i] + widths[i] - 3, y + 36), accents[i], radius=10, width=0)
-        _text(draw, (xs[i] + 14, y + 10), titles[i], 13, WHITE, True)
-
-    # 1. Fall of Wickets
-    fow = (inn.get("fall_of_wickets", []) or [])[-5:]
-    if not fow:
-        _text(draw, (xs[0] + 16, y + 70), "No wickets yet", 16, MUTED)
-    else:
-        # Mini header
-        _text(draw, (xs[0] + 12, y + 48), "#  WICKET   BATSMAN          SCORE  OVER", 11, MUTED)
-        for idx, w in enumerate(fow[:4]):
-            yy = y + 68 + idx * 18
-            label = f"{w.get('wicket', idx+1)}.  {w.get('name', 'Batter')[:12]}"
-            _fit_text(draw, (xs[0] + 12, yy), label, widths[0] - 110, 13, 10, fill=WHITE, bold=True)
-            score_over = f"{w.get('score', 0)}   {w.get('over', '-')}"
-            _text(draw, (xs[0] + widths[0] - 14, yy), score_over, 13, YELLOW, True, anchor="ra")
-
-    # 2. Partnership
-    partnership = int(inn.get("partnership", 0) or 0)
-    partnership_balls = int(inn.get("partnership_balls", 0) or 0)
-    _text(draw, (xs[1] + widths[1] // 2, y + 70), f"{partnership} RUNS", 28, YELLOW, True, anchor="mt")
-    _text(draw, (xs[1] + widths[1] // 2, y + 105), f"({_overs(partnership_balls)} OV)", 16, WHITE, True, anchor="mt")
-
-    # 3. Extras
-    extras = _extras(inn)
-    total_ext = _extras_total(inn)
-    _text(draw, (xs[2] + widths[2] // 2, y + 65), str(total_ext), 36, YELLOW, True, anchor="mt")
-    breakdown = f"NB: {extras.get('no_balls', 0)}  WD: {extras.get('wides', 0)}\nB: {extras.get('byes', 0)}  LB: {extras.get('leg_byes', 0)}"
-    _text(draw, (xs[2] + 14, y + 105), breakdown, 12, MUTED, True)
-
-    # 4. Win Prediction
-    a_pct, b_pct = _estimate_win(match, inn)
-    wx, ww = xs[3], widths[3]
-    _text(draw, (wx + 18, y + 52), "TEAM A", 13, MUTED, True)
-    _text(draw, (wx + ww - 18, y + 52), "TEAM B", 13, MUTED, True, anchor="ra")
-    _text(draw, (wx + 18, y + 72), f"{a_pct}%", 32, RED, True)
-    _text(draw, (wx + ww - 18, y + 72), f"{b_pct}%", 32, CYAN, True, anchor="ra")
-
-    # Progress bar
-    bar_x, bar_y, bar_w, bar_h = wx + 16, y + 112, ww - 32, 14
-    _rounded(draw, (bar_x, bar_y, bar_x + bar_w, bar_y + bar_h), PANEL_ALT, radius=8, width=0)
-    split = int(bar_w * a_pct / 100)
-    if split > 2:
-        draw.rounded_rectangle((bar_x, bar_y, bar_x + split, bar_y + bar_h), radius=8, fill=RED)
-    if split < bar_w - 2:
-        draw.rounded_rectangle((bar_x + split, bar_y, bar_x + bar_w, bar_y + bar_h), radius=8, fill=CYAN)
-
-    return card_h
+def _draw_footer(draw, y):
+    draw.line((40, y, WIDTH - 40, y), fill=BLUE, width=2)
+    _text(draw, (WIDTH // 2, y + 18),
+          "CRICKET RIVALRY  •  PLAY. COMPETE. DOMINATE.", 15, MUTED, True, anchor="mm")
 
 
 # ---------------------------------------------------------------------------
-# Main renderer
+# Main
 # ---------------------------------------------------------------------------
 
 def render_scorecard(match: dict, inn: dict) -> bytes:
     batting_side = inn.get("batting", "A")
     bowling_side = inn.get("bowling", "B" if batting_side == "A" else "A")
 
-    batting_rows, bat_remaining = _batting_rows(match, inn, max_show=8)
-    bowling_rows, bowl_remaining = _bowling_rows(match, inn, max_show=7)
+    balls = int(inn.get("legal_balls", 0) or 0)
+    over_text = f"AFTER {_overs(balls)} OVERS"
 
-    # Layout calculations
-    header_h = 115
-    left_w = 380
-    gap = 18
-    right_w = WIDTH - left_w - gap * 3
-    table_row_h = 36
-    bat_table_h = 42 + 38 + len(batting_rows) * table_row_h + 32
-    bowl_table_h = 42 + 38 + len(bowling_rows) * table_row_h + 32
-    score_card_h = 230
+    try:
+        now = datetime.now(ZoneInfo("Asia/Kolkata"))
+        date_label = now.strftime("%d %b %Y\n%I:%M %p IST")
+    except Exception:
+        date_label = datetime.now().strftime("%d %b %Y")
 
-    top_y = header_h + 12
-    bottom_cards_h = 150
-    height = top_y + score_card_h + 14 + score_card_h + 18 + bottom_cards_h + 50
+    # Dynamic height
+    batters = _current_batters(match, inn)
+    bowlers = _current_bowlers(match, inn)
+    height = 280 + 70 + (len(batters) + 1) * 44 + 40 + (len(bowlers) + 1) * 44 + 60
 
     img = Image.new("RGB", (WIDTH, height), BG)
     draw = ImageDraw.Draw(img)
 
     # Header
-    _draw_header(img, draw, WIDTH)
+    _draw_header(draw, WIDTH, over_text, date_label)
 
-    # Left score cards
-    left_x = 20
-    current_target = inn.get("target")
-    scorecard_inn = dict(inn)
-    scorecard_inn["overs_limit"] = int(match.get("settings", {}).get("overs", 20) or 20)
+    # Top cards
+    _draw_top_cards(draw, match, inn, batting_side, bowling_side)
 
-    # Batting team card
-    _draw_score_card(
-        draw, left_x, top_y, left_w, score_card_h,
-        batting_side, _team_name(match, batting_side),
-        scorecard_inn, RED, current_target, current_target is not None,
-    )
+    # Live bar
+    live_y = 250
+    _draw_live_bar(draw, match, inn, batting_side, live_y)
 
-    # Bowling team card
-    previous = _team_innings(match, bowling_side)
-    if previous is inn:
-        previous = None
-    _draw_score_card(
-        draw, left_x, top_y + score_card_h + 14, left_w, score_card_h,
-        bowling_side, _team_name(match, bowling_side),
-        previous, BLUE, current_target, False,
-    )
+    # Batting section
+    bat_y = live_y + 70
+    after_bat = _draw_batting_section(draw, match, inn, batting_side, bat_y)
 
-    # Right tables
-    right_x = left_x + left_w + gap
-
-    bat_note = f"{bat_remaining} more players yet to bat..." if bat_remaining else ""
-    _draw_table(
-        draw, right_x, top_y, right_w, bat_table_h,
-        f"TEAM {batting_side} BATTING",
-        ["#", "PLAYER", "R (B)", "4s/6s", "SR", "STATUS"],
-        batting_rows, bat_note, RED, is_bowling=False,
-    )
-
-    bowl_note = f"{bowl_remaining} more bowlers..." if bowl_remaining else ""
-    _draw_table(
-        draw, right_x, top_y + bat_table_h + 14, right_w, bowl_table_h,
-        f"TEAM {bowling_side} BOWLING",
-        ["#", "BOWLER", "O - R - W", "ECO"],
-        bowling_rows, bowl_note, BLUE, is_bowling=True,
-    )
-
-    # Bottom cards
-    bottom_y = top_y + max(score_card_h * 2 + 14, bat_table_h + bowl_table_h + 14) + 16
-    _draw_bottom_cards(draw, 20, bottom_y, WIDTH - 40, inn, match)
+    # Bowling section
+    after_bowl = _draw_bowling_section(draw, match, inn, bowling_side, after_bat + 10)
 
     # Footer
-    footer_y = height - 36
-    draw.line((30, footer_y - 8, WIDTH - 30, footer_y - 8), fill=PURPLE, width=2)
-    _text(draw, (WIDTH // 2, footer_y + 6),
-          "CRICKET RIVALRY  •  PLAY. COMPETE. DOMINATE.", 16, WHITE, True, anchor="mm")
+    _draw_footer(draw, after_bowl + 15)
 
     output = BytesIO()
     img.save(output, format="PNG", optimize=True)
@@ -575,7 +439,7 @@ def render_scorecard(match: dict, inn: dict) -> bytes:
 
 
 async def send_over_scorecard(message, match: dict, inn: dict):
-    """Send the image after the existing END OF OVER text message."""
+    """Send the image after end of over."""
     try:
         from aiogram.types import BufferedInputFile
 
@@ -583,112 +447,72 @@ async def send_over_scorecard(message, match: dict, inn: dict):
         over_number = int(inn.get("legal_balls", 0) or 0) // 6
         photo = BufferedInputFile(
             image_bytes,
-            filename=f"tcr_end_of_over_{over_number}.png",
+            filename=f"tcr_live_over_{over_number}.png",
         )
         await message.answer_photo(
             photo=photo,
-            caption=f"🏏 END OF OVER {over_number}",
+            caption=f"🏏 LIVE SCORECARD — After {over_number}.0 Overs",
         )
     except Exception as exc:
         print(f"TCR scorecard image failed: {exc}")
 
 
 # ---------------------------------------------------------------------------
-# Quick local test (optional)
+# Local preview
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    # Dummy data matching the screenshot
     sample_match = {
         "teams": {
             "A": {
-                "name": "TEAM A",
+                "name": "Team A",
                 "members": [
-                    {"user_id": 1, "name": "Vikram"},
-                    {"user_id": 2, "name": "Pavan"},
-                    {"user_id": 3, "name": "Rahul"},
-                    {"user_id": 4, "name": "Karthik"},
-                    {"user_id": 5, "name": "Sandeep"},
-                    {"user_id": 6, "name": "Naveen"},
-                    {"user_id": 7, "name": "Manoj"},
-                    {"user_id": 8, "name": "Ramesh"},
-                    {"user_id": 9, "name": "Player9"},
-                    {"user_id": 10, "name": "Player10"},
-                    {"user_id": 11, "name": "Player11"},
-                    {"user_id": 12, "name": "Player12"},
-                    {"user_id": 13, "name": "Player13"},
+                    {"user_id": 1, "name": "Mithra"},
+                    {"user_id": 2, "name": "SRI ♥"},
+                    {"user_id": 3, "name": "Destroyer"},
+                    {"user_id": 4, "name": "Player4"},
                 ],
             },
             "B": {
-                "name": "TEAM B",
+                "name": "Team B",
                 "members": [
-                    {"user_id": 21, "name": "Deva"},
-                    {"user_id": 22, "name": "Rohit"},
-                    {"user_id": 23, "name": "Suresh"},
-                    {"user_id": 24, "name": "Naveen"},
-                    {"user_id": 25, "name": "Karan"},
-                    {"user_id": 26, "name": "Ganesh"},
-                    {"user_id": 27, "name": "Kumar"},
-                    {"user_id": 28, "name": "B8"},
-                    {"user_id": 29, "name": "B9"},
-                    {"user_id": 30, "name": "B10"},
-                    {"user_id": 31, "name": "B11"},
-                    {"user_id": 32, "name": "B12"},
-                    {"user_id": 33, "name": "B13"},
+                    {"user_id": 11, "name": "Lost Soul"},
+                    {"user_id": 12, "name": "Venus"},
+                    {"user_id": 13, "name": "Bowler3"},
                 ],
             },
         },
-        "settings": {"overs": 20, "wickets": 10},
+        "settings": {"overs": 4, "wickets": 10},
+        "current": {
+            "striker_id": 2,
+            "non_striker_id": 1,
+            "bowler_id": 11,
+        },
         "innings": [
             {
                 "number": 1,
-                "batting": "B",
-                "bowling": "A",
-                "runs": 148,
-                "wickets": 7,
-                "legal_balls": 120,
-                "extras": {"wides": 3, "no_balls": 2, "byes": 1, "leg_byes": 2},
-            },
-            {
-                "number": 2,
                 "batting": "A",
                 "bowling": "B",
-                "runs": 147,
-                "wickets": 8,
-                "legal_balls": 118,
-                "target": 149,
-                "extras": {"wides": 2, "no_balls": 1, "byes": 0, "leg_byes": 4},
-                "partnership": 38,
-                "partnership_balls": 31,
-                "fall_of_wickets": [
-                    {"wicket": 1, "name": "Vikram", "score": 74, "over": "12.3"},
-                ],
+                "runs": 44,
+                "wickets": 3,
+                "legal_balls": 18,
+                "extras": {"wides": 2, "no_balls": 1, "byes": 1, "leg_byes": 0},
                 "batters": {
-                    "1": {"name": "Vikram", "runs": 45, "balls": 32, "fours": 5, "sixes": 1, "out": True},
-                    "2": {"name": "Pavan", "runs": 38, "balls": 28, "fours": 4, "sixes": 1, "out": False},
-                    "3": {"name": "Rahul", "runs": 22, "balls": 18, "fours": 2, "sixes": 0, "out": False},
-                    "4": {"name": "Karthik", "runs": 12, "balls": 10, "fours": 1, "sixes": 0, "out": False},
-                    "5": {"name": "Sandeep", "runs": 8, "balls": 6, "fours": 1, "sixes": 0, "out": False},
-                    "6": {"name": "Naveen", "runs": 0, "balls": 0, "fours": 0, "sixes": 0, "out": False},
-                    "7": {"name": "Manoj", "runs": 0, "balls": 0, "fours": 0, "sixes": 0, "out": False},
-                    "8": {"name": "Ramesh", "runs": 0, "balls": 0, "fours": 0, "sixes": 0, "out": False},
+                    "1": {"name": "Mithra", "runs": 6, "balls": 4, "fours": 0, "sixes": 0, "out": False},
+                    "2": {"name": "SRI ♥", "runs": 19, "balls": 8, "fours": 1, "sixes": 1, "out": False},
+                    "3": {"name": "Destroyer", "runs": 15, "balls": 5, "fours": 0, "sixes": 1, "out": True},
                 },
                 "bowlers": {
-                    "21": {"name": "Deva", "legal_balls": 24, "runs": 28, "wickets": 1},
-                    "22": {"name": "Rohit", "legal_balls": 24, "runs": 34, "wickets": 1},
-                    "23": {"name": "Suresh", "legal_balls": 24, "runs": 32, "wickets": 1},
-                    "24": {"name": "Naveen", "legal_balls": 24, "runs": 26, "wickets": 2},
-                    "25": {"name": "Karan", "legal_balls": 24, "runs": 24, "wickets": 1},
-                    "26": {"name": "Ganesh", "legal_balls": 24, "runs": 20, "wickets": 1},
-                    "27": {"name": "Kumar", "legal_balls": 24, "runs": 18, "wickets": 0},
+                    "11": {"name": "Lost Soul", "legal_balls": 6, "runs": 5, "wickets": 2},
+                    "12": {"name": "Venus", "legal_balls": 3, "runs": 16, "wickets": 1},
                 },
-            },
+            }
         ],
-        "current_innings": 2,
+        "current_innings": 1,
     }
 
-    inn = sample_match["innings"][1]
+    inn = sample_match["innings"][0]
     data = render_scorecard(sample_match, inn)
-    with open("tcr_scorecard_preview.png", "wb") as f:
+    with open("tcr_live_scorecard.png", "wb") as f:
         f.write(data)
-    print("Preview saved → tcr_scorecard_preview.png")
+    print("✅ Preview saved → tcr_live_scorecard.png")
