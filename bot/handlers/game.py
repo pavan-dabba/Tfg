@@ -1492,6 +1492,13 @@ async def batter_number_group(message: Message):
         }
     )
 
+    # LIVE SCORECARD: update the existing pinned photo after the ball is saved.
+    try:
+        from bot.handlers.matches import update_live_scorecard
+        await update_live_scorecard(message.bot, match["_id"])
+    except Exception as exc:
+        print(f"Live scorecard ball update failed: {exc}")
+
     # Notify the bowler privately after the score has been saved.
     try:
         if is_wicket:
@@ -1642,6 +1649,13 @@ async def batter_number_group(message: Message):
                 }
             }
         )
+
+        # Final winner/loser percentages on the existing live scorecard.
+        try:
+            from bot.handlers.matches import update_live_scorecard
+            await update_live_scorecard(message.bot, match["_id"])
+        except Exception as exc:
+            print(f"Final live scorecard update failed: {exc}")
 
         await send_event_media(
             message,
@@ -2164,6 +2178,13 @@ async def batter_number_group(message: Message):
         }
     )
 
+    # LIVE SCORECARD: update the existing pinned photo after the ball is saved.
+    try:
+        from bot.handlers.matches import update_live_scorecard
+        await update_live_scorecard(message.bot, match["_id"])
+    except Exception as exc:
+        print(f"Live scorecard ball update failed: {exc}")
+
     # Notify the bowler privately after the score has been saved.
     try:
         if is_wicket:
@@ -2314,6 +2335,13 @@ async def batter_number_group(message: Message):
                 }
             }
         )
+
+        # Final winner/loser percentages on the existing live scorecard.
+        try:
+            from bot.handlers.matches import update_live_scorecard
+            await update_live_scorecard(message.bot, match["_id"])
+        except Exception as exc:
+            print(f"Final live scorecard update failed: {exc}")
 
         await send_event_media(
             message,
@@ -2846,6 +2874,13 @@ async def batter_number_group(message: Message):
         }
     )
 
+    # LIVE SCORECARD: update the existing pinned photo after the ball is saved.
+    try:
+        from bot.handlers.matches import update_live_scorecard
+        await update_live_scorecard(message.bot, match["_id"])
+    except Exception as exc:
+        print(f"Live scorecard ball update failed: {exc}")
+
     # Notify the bowler privately after the score has been saved.
     try:
         if is_wicket:
@@ -2996,6 +3031,13 @@ async def batter_number_group(message: Message):
                 }
             }
         )
+
+        # Final winner/loser percentages on the existing live scorecard.
+        try:
+            from bot.handlers.matches import update_live_scorecard
+            await update_live_scorecard(message.bot, match["_id"])
+        except Exception as exc:
+            print(f"Final live scorecard update failed: {exc}")
 
         await send_event_media(
             message,
