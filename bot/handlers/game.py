@@ -1496,7 +1496,7 @@ async def batter_number_group(message: Message):
         message,
         inn,
         match,
-        end_of_over=over_ended
+        end_of_over=True
     )
 
     match["innings"][inn_index] = inn
@@ -2189,7 +2189,7 @@ async def batter_number_group(message: Message):
         message,
         inn,
         match,
-        end_of_over=over_ended
+        end_of_over=True
     )
 
     match["innings"][inn_index] = inn
@@ -2892,7 +2892,7 @@ async def batter_number_group(message: Message):
         message,
         inn,
         match,
-        end_of_over=over_ended
+        end_of_over=True
     )
 
     match["innings"][inn_index] = inn
