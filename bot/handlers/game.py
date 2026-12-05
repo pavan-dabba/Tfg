@@ -17,7 +17,6 @@ from bson import ObjectId
 from aiogram.filters import Command
 
 from bot.db import matches
-from bot.services.scorecard_image import send_over_scorecard
 from bot.services.event_media import send_event_media
 from bot.services.formatting import mention
 from bot.services.statistics import (
