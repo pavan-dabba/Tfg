@@ -19,6 +19,12 @@ from bot.keyboards import (
 )
 from bot.services.formatting import mention
 from bot.services.event_media import send_event_media
+from io import BytesIO
+from pathlib import Path
+from zoneinfo import ZoneInfo
+from html import escape as html_escape
+from PIL import Image, ImageDraw, ImageFont
+from aiogram.types import BufferedInputFile, InputMediaPhoto
 
 router = Router()
 
@@ -846,6 +852,17 @@ async def bat_bowl_decision(callback: CallbackQuery):
         "batters": {}, "bowlers": {}, "fall_of_wickets": [], "partnership": 0,
         "partnership_balls": 0, "partnership_milestones": [], "hat_trick_streak": 0}
     await matches.update_one({"_id": match["_id"]}, {"$set": {"innings": [innings], "current_innings": 1, "status": "live", "stage": "live"}})
+    # LIVE SCORECARD: send and pin the first photo. Existing text scorecard remains below.
+    try:
+        live_match = await matches.find_one({"_id": match["_id"]})
+        if live_match:
+            await start_live_scorecard(
+                callback.bot,
+                callback.message.chat.id,
+                live_match
+            )
+    except Exception as exc:
+        print(f"Live scorecard start failed: {exc}")
     # Pre-match scorecard and complete team rosters.
     await callback.message.answer(
         "📊 <b>LIVE SCORECARD</b>\n━━━━━━━━━━━━━━━━━━━━\n"
@@ -898,6 +915,11 @@ async def swap_innings(message: Message):
         "batters": {}, "bowlers": {}, "fall_of_wickets": [], "partnership": 0,
         "partnership_balls": 0, "partnership_milestones": [], "hat_trick_streak": 0}
     await matches.update_one({"_id": match["_id"]}, {"$push": {"innings": second}, "$set": {"current_innings": 2, "stage": "live", "current": {}}})
+    # Refresh the same pinned live scorecard for innings 2.
+    try:
+        await update_live_scorecard(message.bot, match["_id"])
+    except Exception as exc:
+        print(f"Live scorecard innings update failed: {exc}")
     
     batting_captain_id = match["teams"][batting].get("captain_id")
     bowling_captain_id = match["teams"][bowling].get("captain_id")
@@ -1312,3 +1334,201 @@ async def remove_ai_command(message: Message):
         removed += before - len(match["teams"][side]["members"])
     await matches.update_one({"_id": match["_id"]}, {"$set": {"teams": match["teams"]}})
     await message.answer(f"🤖 Removed {removed} AI player(s).\n" + await roster_text(match))
+
+
+# ---------------------------------------------------------------------------
+# TFG LIVE SCORECARD - additive feature; existing scorecards and messages stay.
+# ---------------------------------------------------------------------------
+
+def _live_font(size, bold=False):
+    root = Path(__file__).resolve().parents[2]
+    name = "Roboto-Bold.ttf" if bold else "Roboto-Regular.ttf"
+    try:
+        return ImageFont.truetype(str(root / "fonts" / name), size)
+    except OSError:
+        return ImageFont.load_default()
+
+
+def _live_text(draw, xy, value, size, fill=(245, 245, 245), bold=False, anchor=None):
+    draw.text(xy, str(value), font=_live_font(size, bold), fill=fill, anchor=anchor)
+
+
+def _live_over(balls):
+    balls = int(balls or 0)
+    return f"{balls // 6}.{balls % 6}"
+
+
+def _live_percentages(match, innings):
+    if match.get("status") == "ended":
+        winner = (match.get("final_result") or {}).get("winner")
+        if winner == "A":
+            return 100, 0
+        if winner == "B":
+            return 0, 100
+        return 50, 50
+
+    if int(match.get("current_innings", 1) or 1) < 2:
+        return 0, 0
+
+    batting = innings.get("batting", "A")
+    target = int(innings.get("target", 0) or 0)
+    runs = int(innings.get("runs", 0) or 0)
+    wickets = int(innings.get("wickets", 0) or 0)
+    balls_used = int(innings.get("legal_balls", 0) or 0)
+    overs = int(match.get("settings", {}).get("overs", 20) or 20)
+    balls_left = max(0, overs * 6 - balls_used)
+    wicket_setting = match.get("settings", {}).get("wickets", 10)
+    try:
+        max_wickets = int(wicket_setting)
+    except (TypeError, ValueError):
+        max_wickets = max(1, len(match.get("teams", {}).get(batting, {}).get("members", [])) - 1)
+    wickets_left = max(0, max_wickets - wickets)
+    needed = max(0, target - runs)
+
+    if needed <= 0:
+        batting_pct = 100
+    elif balls_left == 0 or wickets_left == 0:
+        batting_pct = 0
+    else:
+        required_rate = needed * 6 / balls_left
+        rate_factor = (8.0 - required_rate) / 3.0
+        wicket_factor = wickets_left / max(1, max_wickets)
+        batting_pct = max(1, min(99, round(50 + rate_factor * 22 + (wicket_factor - 0.5) * 25)))
+
+    return (batting_pct, 100 - batting_pct) if batting == "A" else (100 - batting_pct, batting_pct)
+
+
+def _live_caption(match):
+    teams = match.get("teams", {})
+    lines = ["📊 TFG CRICKET RIVALRY — LIVE SCORECARD", ""]
+    for side in ("A", "B"):
+        team = teams.get(side, {})
+        lines.append(f"👥 TEAM {side} — {team.get('name', 'Team ' + side)}")
+        for player in team.get("members", []):
+            lines.append("• " + str(player.get("name", "Player")))
+        lines.append("")
+    lines.append("📅 " + datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%d %b %Y | %I:%M %p IST"))
+    caption = "\n".join(lines)
+    return caption if len(caption) <= 1024 else caption[:1000] + "\n… (full roster shown in image)"
+
+
+def _render_live_scorecard(match):
+    innings_list = match.get("innings", [])
+    current_no = int(match.get("current_innings", 1) or 1)
+    current_innings = innings_list[current_no - 1] if len(innings_list) >= current_no else {}
+    teams = match.get("teams", {})
+    current = match.get("current") or {}
+    batting_side = current_innings.get("batting", "A")
+    bowling_side = current_innings.get("bowling", "B")
+    batting_team = teams.get(batting_side, {})
+    bowling_team = teams.get(bowling_side, {})
+    batting_members = batting_team.get("members", [])
+    bowling_members = bowling_team.get("members", [])
+    batters = current_innings.get("batters") or {}
+    bowlers = current_innings.get("bowlers") or {}
+    striker_id = str(current.get("striker_id", ""))
+    non_striker_id = str(current.get("non_striker_id", ""))
+    bowler_id = str(current.get("bowler_id", ""))
+
+    def team_score(side):
+        inn = next((x for x in innings_list if x.get("batting") == side), {})
+        return f"{inn.get('runs', 0)}/{inn.get('wickets', 0)} ({_live_over(inn.get('legal_balls', 0))} ov)"
+
+    row_h = 42
+    height = 650 + max(1, len(batting_members)) * row_h + max(1, len(bowling_members)) * row_h
+    width = 1500
+    image = Image.new("RGB", (width, height), (8, 8, 13))
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((25, 18, width - 25, height - 18), radius=42, fill=(31, 32, 34))
+
+    _live_text(draw, (75, 42), "TFG Cricket Rivalry", 43, (75, 220, 100), True)
+    _live_text(draw, (width - 75, 48), "ADMIN", 34, (75, 220, 100), True, "ra")
+    _live_text(draw, (75, 112), "LIVE SCORECARD", 58, (245, 245, 245), True)
+    draw.line((70, 195, width - 70, 195), fill=(235, 235, 235), width=6)
+    _live_text(draw, (75, 235), f"TEAM A: {team_score('A')}", 43)
+    _live_text(draw, (75, 300), f"TEAM B: {team_score('B')}", 43)
+
+    y = 385
+    _live_text(draw, (75, y), f"BATTING — {batting_team.get('name', 'Team ' + batting_side)}", 34, (255, 195, 55), True)
+    y += 55
+    for player in batting_members:
+        uid = str(player.get("user_id"))
+        stats = batters.get(uid)
+        if not stats:
+            status, color = "DNB", (165, 165, 170)
+        elif stats.get("out"):
+            status, color = "OUT", (235, 75, 75)
+        elif uid == striker_id:
+            status, color = "STRIKER", (75, 220, 100)
+        elif uid == non_striker_id:
+            status, color = "NON-STRIKER", (75, 220, 100)
+        else:
+            status, color = "BATTED", (245, 245, 245)
+        _live_text(draw, (95, y), player.get("name", "Player"), 27)
+        _live_text(draw, (width - 95, y), f"{status}  {int((stats or {}).get('runs', 0))} ({int((stats or {}).get('balls', 0))})", 25, color, True, "ra")
+        y += row_h
+
+    y += 25
+    _live_text(draw, (75, y), f"BOWLING — {bowling_team.get('name', 'Team ' + bowling_side)}", 34, (255, 195, 55), True)
+    y += 55
+    for player in bowling_members:
+        uid = str(player.get("user_id"))
+        stats = bowlers.get(uid)
+        if uid == bowler_id:
+            status, color = "CURRENT BOWLER", (75, 220, 100)
+        elif stats:
+            status, color = f"{_live_over(stats.get('legal_balls', 0))} ov  {stats.get('wickets', 0)} W", (245, 245, 245)
+        else:
+            status, color = "WAITING", (165, 165, 170)
+        _live_text(draw, (95, y), player.get("name", "Player"), 27)
+        _live_text(draw, (width - 95, y), status, 25, color, True, "ra")
+        y += row_h
+
+    y += 35
+    a_pct, b_pct = _live_percentages(match, current_innings)
+    bw = 625
+    draw.rounded_rectangle((65, y, 65 + bw, y + 105), radius=24, fill=(20, 70, 35), outline=(75, 220, 100), width=4)
+    draw.rounded_rectangle((width - 65 - bw, y, width - 65, y + 105), radius=24, fill=(75, 25, 30), outline=(235, 75, 75), width=4)
+    _live_text(draw, (95, y + 52), f"TEAM A  {a_pct:02d}%", 39, (255, 255, 255), True, "lm")
+    _live_text(draw, (width - 95, y + 52), f"TEAM B  {b_pct:02d}%", 39, (255, 255, 255), True, "rm")
+    footer_y = y + 140
+    _live_text(draw, (75, footer_y), f"{teams.get('A', {}).get('name', 'Team A')} vs {teams.get('B', {}).get('name', 'Team B')}", 35, (245, 245, 245), True)
+    now = datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%d %b %Y | %I:%M %p")
+    _live_text(draw, (width - 75, footer_y + 5), now, 25, (165, 165, 170), False, "ra")
+
+    output = BytesIO()
+    image.save(output, format="PNG")
+    return output.getvalue()
+
+
+async def start_live_scorecard(bot, chat_id, match):
+    photo = BufferedInputFile(_render_live_scorecard(match), filename="tfg_live_scorecard.png")
+    sent = await bot.send_photo(chat_id=chat_id, photo=photo, caption=html_escape(_live_caption(match)))
+    try:
+        await bot.pin_chat_message(chat_id=chat_id, message_id=sent.message_id, disable_notification=True)
+    except Exception as exc:
+        print(f"Live scorecard pin failed: {exc}")
+    await matches.update_one(
+        {"_id": match["_id"]},
+        {"$set": {"live_score_message_id": sent.message_id, "live_score_chat_id": chat_id}}
+    )
+    return sent
+
+
+async def update_live_scorecard(bot, match_id):
+    latest = await matches.find_one({"_id": match_id})
+    if not latest:
+        return
+    message_id = latest.get("live_score_message_id")
+    chat_id = latest.get("live_score_chat_id", latest.get("chat_id"))
+    if not message_id or not chat_id:
+        return
+    photo = BufferedInputFile(_render_live_scorecard(latest), filename="tfg_live_scorecard.png")
+    try:
+        await bot.edit_message_media(
+            chat_id=chat_id,
+            message_id=message_id,
+            media=InputMediaPhoto(media=photo, caption=html_escape(_live_caption(latest)))
+        )
+    except Exception as exc:
+        print(f"Live scorecard update failed: {exc}")
