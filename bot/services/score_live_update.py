@@ -399,12 +399,21 @@ def render_live_scorecard(match, innings):
     _text(draw, (40, 28), "TFG", 44, YELLOW, True)
     _text(draw, (165, 35), "CRICKET RIVALRY", 38, WHITE, True)
 
+    # LIVE SCORECARD - GREEN
     _text(draw, (1190, 40), "LIVE SCORECARD", 25, GREEN, True)
 
+    # PURPLE LINE UNDER LIVE SCORECARD
+    draw.line(
+        (1185, 78, 1460, 78),
+        fill=PURPLE,
+        width=4
+    )
+
+    # DATE & TIME
     now = datetime.now(ZoneInfo("Asia/Kolkata"))
     date_time = now.strftime("%d %b %Y  |  %I:%M %p").upper()
 
-    _text(draw, (1040, 82), date_time, 17, MUTED, True)
+    _text(draw, (1040, 90), date_time, 17, MUTED, True)
 
     # TEAM SCORE PANELS
     _box(draw, (30, 125, 735, 295), BLUE, PANEL, 28, 6)
