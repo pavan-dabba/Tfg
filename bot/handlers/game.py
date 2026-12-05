@@ -15,6 +15,8 @@ from aiogram.types import (
 from aiogram.filters.command import CommandObject
 from bson import ObjectId
 from aiogram.filters import Command
+from aiogram.types import BufferedInputFile
+from bot.services.scorecard_image import render_scorecard
 
 from bot.db import matches
 from bot.services.event_media import send_event_media
@@ -1463,6 +1465,8 @@ async def batter_number_group(message: Message):
         await message.answer(
             _over_summary(inn, match)
         )
+        
+        await _send_over_scorecard(message, inn, match)
 
         match["innings"][inn_index] = inn
 
@@ -2133,6 +2137,8 @@ async def batter_number_group(message: Message):
         await message.answer(
             _over_summary(inn, match)
         )
+        
+        await _send_over_scorecard(message, inn, match)
 
     match["innings"][inn_index] = inn
 
@@ -2813,6 +2819,8 @@ async def batter_number_group(message: Message):
         await message.answer(
             _over_summary(inn, match)
         )
+        
+        await _send_over_scorecard(message, inn, match)
 
     match["innings"][inn_index] = inn
 
