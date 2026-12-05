@@ -1487,6 +1487,7 @@ async def batter_number_group(message: Message):
     )
 
     # Update the same live scorecard after saving every ball.
+if over_ended:
     await send_over_scorecard(
         message,
         inn,
@@ -2175,6 +2176,7 @@ async def batter_number_group(message: Message):
     )
 
     # Update the same live scorecard after saving every ball.
+if over_ended:
     await send_over_scorecard(
         message,
         inn,
@@ -2872,7 +2874,8 @@ async def batter_number_group(message: Message):
         }
     )
 
-    # Update the same live scorecard after saving every ball.
+   # Update the same live scorecard after saving every ball.
+if over_ended:
     await send_over_scorecard(
         message,
         inn,
