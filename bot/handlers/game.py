@@ -1100,6 +1100,7 @@ async def batter_number_group(message: Message):
 
     inn_index = match["current_innings"] - 1
     inn = match["innings"][inn_index]
+    score_before_delivery = inn["runs"]
     current = match.get("current", {})
 
     if message.from_user.id != current.get("striker_id"):
@@ -1490,6 +1491,38 @@ async def batter_number_group(message: Message):
         }
     )
 
+    # Notify the bowler privately after the score has been saved.
+    try:
+        if is_wicket:
+            bowler_dm_text = (
+                "💥 <b>WICKET!</b>\n"
+                f"🏏 {mention(batter['user_id'], batter['name'])} is OUT!\n"
+                "🎯 Great bowling!\n"
+            )
+        else:
+            bowler_dm_text = (
+                f"🏏 {mention(batter['user_id'], batter['name'])} "
+                f"scored <b>{runs} RUNS</b>!\n"
+            )
+
+            if is_no_ball:
+                bowler_dm_text += "🚫 +1 NO-BALL EXTRA\n"
+
+        bowler_dm_text += (
+            f"📊 Team Score: <b>{inn['runs']}/{inn['wickets']}</b>\n"
+            f"🎳 Over: {inn['legal_balls'] // 6}."
+            f"{inn['legal_balls'] % 6}"
+        )
+
+        await message.bot.send_message(
+            chat_id=bowler["user_id"],
+            text=bowler_dm_text,
+            parse_mode="HTML"
+        )
+
+    except Exception as exc:
+        print(f"Bowler result DM notification failed: {exc}")
+
     # Wicket: show batting roster and bring-back buttons.
     if is_wicket:
         side = inn["batting"]
@@ -1740,6 +1773,7 @@ async def batter_number_group(message: Message):
 
     inn_index = match["current_innings"] - 1
     inn = match["innings"][inn_index]
+    score_before_delivery = inn["runs"]
     current = match.get("current", {})
 
     if message.from_user.id != current.get("striker_id"):
@@ -2130,6 +2164,38 @@ async def batter_number_group(message: Message):
         }
     )
 
+    # Notify the bowler privately after the score has been saved.
+    try:
+        if is_wicket:
+            bowler_dm_text = (
+                "💥 <b>WICKET!</b>\n"
+                f"🏏 {mention(batter['user_id'], batter['name'])} is OUT!\n"
+                "🎯 Great bowling!\n"
+            )
+        else:
+            bowler_dm_text = (
+                f"🏏 {mention(batter['user_id'], batter['name'])} "
+                f"scored <b>{runs} RUNS</b>!\n"
+            )
+
+            if is_no_ball:
+                bowler_dm_text += "🚫 +1 NO-BALL EXTRA\n"
+
+        bowler_dm_text += (
+            f"📊 Team Score: <b>{inn['runs']}/{inn['wickets']}</b>\n"
+            f"🎳 Over: {inn['legal_balls'] // 6}."
+            f"{inn['legal_balls'] % 6}"
+        )
+
+        await message.bot.send_message(
+            chat_id=bowler["user_id"],
+            text=bowler_dm_text,
+            parse_mode="HTML"
+        )
+
+    except Exception as exc:
+        print(f"Bowler result DM notification failed: {exc}")
+
     # Wicket: show batting roster and bring-back buttons.
     if is_wicket:
         side = inn["batting"]
@@ -2379,6 +2445,7 @@ async def batter_number_group(message: Message):
 
     inn_index = match["current_innings"] - 1
     inn = match["innings"][inn_index]
+    score_before_delivery = inn["runs"]
     current = match.get("current", {})
 
     if message.from_user.id != current.get("striker_id"):
@@ -2779,6 +2846,38 @@ async def batter_number_group(message: Message):
             }
         }
     )
+
+    # Notify the bowler privately after the score has been saved.
+    try:
+        if is_wicket:
+            bowler_dm_text = (
+                "💥 <b>WICKET!</b>\n"
+                f"🏏 {mention(batter['user_id'], batter['name'])} is OUT!\n"
+                "🎯 Great bowling!\n"
+            )
+        else:
+            bowler_dm_text = (
+                f"🏏 {mention(batter['user_id'], batter['name'])} "
+                f"scored <b>{runs} RUNS</b>!\n"
+            )
+
+            if is_no_ball:
+                bowler_dm_text += "🚫 +1 NO-BALL EXTRA\n"
+
+        bowler_dm_text += (
+            f"📊 Team Score: <b>{inn['runs']}/{inn['wickets']}</b>\n"
+            f"🎳 Over: {inn['legal_balls'] // 6}."
+            f"{inn['legal_balls'] % 6}"
+        )
+
+        await message.bot.send_message(
+            chat_id=bowler["user_id"],
+            text=bowler_dm_text,
+            parse_mode="HTML"
+        )
+
+    except Exception as exc:
+        print(f"Bowler result DM notification failed: {exc}")
 
     # Wicket: show batting roster and bring-back buttons.
     if is_wicket:
